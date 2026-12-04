@@ -28,6 +28,7 @@
 
 - `src/domain/types.ts`：领域类型与 TagCenterClient 接口。
 - `src/domain/tagRules.ts`：目标候选过滤、子树收集、合并/停用校验规则。
+- `src/domain/requestId.ts`：每次确认生成幂等键（crypto.randomUUID 优先，时间戳+序号+随机兜底）。
 - `src/mock/`：测试数据与内存版 TagCenterClient（默认引用加载延迟 600ms）。
 - `src/components/MergeTagDialog.tsx`、`DisableTagDialog.tsx`：两个确认弹窗。
 - `src/components/ReferenceCountPanel.tsx`、`useTagReference.ts`：引用数量面板与加载状态。
@@ -55,10 +56,10 @@
 
 | 动作 | HTTP（约定） | 请求体 | 成功响应 | 失败码 |
 | --- | --- | --- | --- | --- |
-| 停用 | `POST /admin/taxonomy/tags/{tagId}/disable` | `{reason, replacementTagId, migrateReferences, operatorId}` | 200 `{tagId, status:"disabled", migratedReferences, replacementTagId}` | 400 `reason_required` / `reason_too_long` / `replacement_required` / `replacement_invalid` / `cross_dict`；409 `tag_already_disabled` / `reference_conflict`；403 `forbidden`；500 |
-| 合并 | `POST /admin/taxonomy/tags/{tagId}/merge` | `{targetTagId, migrateReferences:true, operatorId}` | 200 `{sourceTagId, targetTagId, migratedReferences, affectedTypes}` | 400 `target_invalid` / `cross_dict`；409 `tag_already_merged`；403 `forbidden`；500 |
+| 停用 | `POST /admin/taxonomy/tags/{tagId}/disable` | `{reason, replacementTagId, migrateReferences, operatorId, requestId}` | 200 `{tagId, status:"disabled", migratedReferences, replacementTagId}` | 400 `reason_required` / `reason_too_long` / `replacement_required` / `replacement_invalid` / `cross_dict`；409 `duplicate_request` / `tag_already_disabled` / `reference_conflict`；403 `forbidden`；500 |
+| 合并 | `POST /admin/taxonomy/tags/{tagId}/merge` | `{targetTagId, migrateReferences:true, operatorId, requestId}` | 200 `{sourceTagId, targetTagId, migratedReferences, affectedTypes}` | 400 `target_invalid` / `cross_dict`；409 `duplicate_request` / `tag_already_merged`；403 `forbidden`；500 |
 
-客户端方法签名（`src/domain/types.ts` 第 105–111 行）：
+客户端方法签名（`src/domain/types.ts` 第 109–115 行）：
 
 - `disableTag(input: DisableInput): Promise<DisableResult>`
 - `mergeTags(input: MergeInput): Promise<MergeResult>`
@@ -67,7 +68,8 @@
 
 - 只有 promise resolve 才触发 `onDisabled` / `onMerged`：关窗、`await client.listTags()` 重新拉取、定位目标标签。
 - reject 时弹窗保持打开、显示 `submitError`、不清空 reason/替代标签/迁移勾选，也不定位。
-- `submitting` 期间确认按钮 `disabled` + `loading`，重复点击不会发出第二次请求。
+- `submitting` 期间确认按钮 `disabled` + `loading`；`handleConfirm` 首行还有同步 `submittingRef` 守卫，同一帧连点也只发一次。
+- 每次确认生成 `requestId`（`src/domain/requestId.ts`），随 `MergeInput` / `DisableInput` 发出；同一次确认的重复提交由后端按 `requestId` 返回 409 `duplicate_request`，不得产生第二次副作用。请求 resolve 后才关窗、重新拉取、定位；reject 恢复按钮并显示错误；关闭弹窗不取消已发请求，回来以 `listTags()` 为准。
 - 客户端字段校验（`REASON_*`、`REPLACEMENT_*`）在对应字段下展示；服务端 400/409/500 统一显示提交错误条，保留已填内容供重试。
 
 ## mock 与真实后端的边界（软删除与审计）
@@ -76,7 +78,8 @@
 
 - `disableTag` / `mergeTags` 由后端在同一事务里写 `deleted_at` 完成软删除（不物理删行），并保留审计记录：`operatorId`、`before` / `after`（status、mergedIntoId、deletedAt）、发生时间。`Tag` 已含 `deletedAt`，审计结构见 `src/domain/types.ts` 的 `TagAuditEntry`。
 - 前端只发请求，不就地改本地状态：`TagCenterPage` 在 `onMerged` / `onDisabled` 里 `await client.listTags()` 重新拉取后再定位，标签树状态全部来自服务端。
-- `DisableInput` 已带 `operatorId`（`MergeInput` 同理），后端据此落审计，前端不自行拼操作人。
+- `DisableInput` 已带 `operatorId`、`requestId`（`MergeInput` 同理），后端据此落审计与幂等判断，前端不自行拼操作人。
+- mock 用 `processedRequests: Set` 记录已处理的 `requestId`；重复提交在改状态前抛 `MockApiError(409, 'duplicate_request', ...)`，状态与审计都不变。这只是契约模拟，真实后端须用唯一约束/事务保证。
 - 原因长度：textarea 不设 `maxlength`，超过 200 字显示可见错误与 `n/200` 计数，不静默截断。后端对归一化后长度 > 200 必须返回 HTTP 400 + `code=reason_too_long`（与前端错误条同一文案「停用原因不能超过 200 个字符」）；mock 用 `MockApiError(400, 'reason_too_long', ...)` 复现同一错误形状，`src/mock/reasonContract.test.ts` 断言 201 字触发、200 字通过。前端 `maxlength`/禁用只是第一道，错误码判据不丢。
 - 引用超时/失败：8 秒未返回进入 `error` 态，确认按钮保持 `disabled`，只显示「引用检查失败，请重试」与「重新加载引用数量」；不发送任何 disable 请求，也不存在跳过迁移的强制停用。重试成功（loaded）后按钮才可用。AC2 要求被引用标签先迁移引用，失败时只能重试。
 - mock 里的本地 status/deletedAt 改动只用于演示；`src/mock/softDelete.test.ts` 断言的是 `client.calls.disable` / `client.calls.merge` 实际收到的指令字段（tagId、reason、replacementTagId、migrateReferences、operatorId 等），不是本地状态。
@@ -96,5 +99,6 @@
 - AC2：首个渲染即禁用，挂起请求期间点击不产生写调用；含反向对照（把禁用条件改成只看已选目标时断言必须失败）。
 - AC2 失败分支：引用统计 8 秒未返回按失败处理，按钮保持禁用，只给重试；重试后重新查询，成功前不发送 disable（`src/components/referenceTimeout.test.tsx` 断言零写调用）。
 - AC3：空/纯空白原因被拦截且零写调用；200 字通过；201 字不经过输入层截断，DOM 保留 201 字、计数器 201/200、显示可见超长错误且零写调用，退到 200 字后提交成功；含反向对照（校验改成恒真时空原因会提交成功，断言必须失败）。后端契约与 mock 的 `reason_too_long` 见 `src/mock/reasonContract.test.ts`。
-- 指令契约：`disableTag` / `mergeTags` 收到的请求字段与弹窗输入一致（含 operatorId）；页面写入成功后重新 listTags，不就地改本地状态。
+- 指令契约：`disableTag` / `mergeTags` 收到的请求字段与弹窗输入一致（含 operatorId、requestId）；页面写入成功后重新 listTags，不就地改本地状态。
+- 幂等与竞态：连点 3 次只 1 次写调用；同 requestId 重复提交返回 409 且状态/审计不变；写入失败后按钮恢复可点、重试使用新 requestId；两个标签并发写入 requestId 不同（`src/components/idempotency.test.tsx` 4 条）。
 - 成功路径：关窗并在标签树定位目标标签；disable/merge 失败时弹窗保持打开、显示错误、保留已填内容，提交中连点只发一次请求。

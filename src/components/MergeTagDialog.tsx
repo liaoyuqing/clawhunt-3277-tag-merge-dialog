@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dialog, Select } from 'tdesign-react';
 import type { FieldError, MergeResult, Tag, TagCenterClient } from '../domain/types';
 import { buildMergeTargetOptions, collectSubtreeIds, errorsToMap, validateTargetTag } from '../domain/tagRules';
+import { newRequestId } from '../domain/requestId';
 import { ReferenceCountPanel } from './ReferenceCountPanel';
 import { useTagReference } from './useTagReference';
 import {
@@ -27,6 +28,7 @@ export function MergeTagDialog(props: MergeTagDialogProps): JSX.Element {
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   const source = useMemo(
     () => (sourceTagId ? tags.find((tag) => tag.id === sourceTagId) ?? null : null),
@@ -75,6 +77,7 @@ export function MergeTagDialog(props: MergeTagDialogProps): JSX.Element {
   const confirmDisabled = !referenceReady || submitting || !targetTagId;
 
   const handleConfirm = async (): Promise<void> => {
+    if (submitting || submittingRef.current) return;
     if (confirmDisabled || !sourceTagId || !targetTagId) return;
     const nextErrors = validateTargetTag(tags, sourceTagId, targetTagId);
     if (nextErrors.length > 0) {
@@ -82,20 +85,25 @@ export function MergeTagDialog(props: MergeTagDialogProps): JSX.Element {
       return;
     }
     setErrors([]);
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    const requestId = newRequestId();
     try {
       const result = await client.mergeTags({
         sourceTagId,
         targetTagId,
         migrateReferences: true,
         operatorId,
+        requestId,
       });
       setSubmitting(false);
       onMerged(result);
     } catch (error: unknown) {
       setSubmitting(false);
       setSubmitError(error instanceof Error ? error.message : String(error));
+    } finally {
+      submittingRef.current = false;
     }
   };
 

@@ -71,6 +71,8 @@ export interface MergeInput {
   targetTagId: string;
   migrateReferences: true;
   operatorId: string;
+  /** 幂等键：同一次确认的重复提交必须返回 409 duplicate_request。 */
+  requestId: string;
 }
 
 export interface MergeResult {
@@ -86,6 +88,8 @@ export interface DisableInput {
   replacementTagId: string | null;
   migrateReferences: boolean;
   operatorId: string;
+  /** 幂等键：同一次确认的重复提交必须返回 409 duplicate_request。 */
+  requestId: string;
 }
 
 export interface DisableResult {

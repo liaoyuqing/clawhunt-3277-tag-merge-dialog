@@ -16,6 +16,7 @@ describe('前端发出的指令字段（不实现后端）：disableTag / mergeT
       replacementTagId: 'tag-m3',
       migrateReferences: true,
       operatorId: 'op-8848',
+      requestId: 'req-disable-1',
     });
     expect(client.calls.disable).toEqual([
       {
@@ -24,6 +25,7 @@ describe('前端发出的指令字段（不实现后端）：disableTag / mergeT
         replacementTagId: 'tag-m3',
         migrateReferences: true,
         operatorId: 'op-8848',
+        requestId: 'req-disable-1',
       },
     ]);
   });
@@ -35,6 +37,7 @@ describe('前端发出的指令字段（不实现后端）：disableTag / mergeT
       targetTagId: 'tag-m3',
       migrateReferences: true,
       operatorId: 'op-8848',
+      requestId: 'req-merge-1',
     });
     expect(client.calls.merge).toEqual([
       {
@@ -42,6 +45,7 @@ describe('前端发出的指令字段（不实现后端）：disableTag / mergeT
         targetTagId: 'tag-m3',
         migrateReferences: true,
         operatorId: 'op-8848',
+        requestId: 'req-merge-1',
       },
     ]);
   });

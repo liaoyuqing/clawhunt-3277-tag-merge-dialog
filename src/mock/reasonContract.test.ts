@@ -12,6 +12,7 @@ describe('后端契约：停用原因长度（mock 与真实后端同一错误�
         replacementTagId: null,
         migrateReferences: false,
         operatorId: 'op-3277',
+        requestId: 'req-too-long',
       })
       .catch((error: unknown) => error);
     expect(over).toBeInstanceOf(MockApiError);
@@ -27,6 +28,7 @@ describe('后端契约：停用原因长度（mock 与真实后端同一错误�
       replacementTagId: null,
       migrateReferences: false,
       operatorId: 'op-3277',
+      requestId: 'req-exact-200',
     });
     expect(exactly.status).toBe('disabled');
   });

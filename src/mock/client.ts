@@ -72,6 +72,13 @@ export function createMockTagCenterClient(options: MockClientOptions = {}): Mock
   const tags: Tag[] = TAGS.map((tag) => ({ ...tag }));
   const calls: MockClient['calls'] = { merge: [], disable: [], reference: [] };
   const audit: TagAuditEntry[] = [];
+  const processedRequests = new Set<string>();
+  const markProcessed = (requestId: string): void => {
+    if (processedRequests.has(requestId)) {
+      throw new MockApiError(409, 'duplicate_request', '请求已处理，请勿重复提交');
+    }
+    processedRequests.add(requestId);
+  };
 
   return {
     calls,
@@ -106,6 +113,7 @@ export function createMockTagCenterClient(options: MockClientOptions = {}): Mock
       const source = tags.find((tag) => tag.id === input.sourceTagId);
       const target = tags.find((tag) => tag.id === input.targetTagId);
       if (!source || !target) throw new Error('标签不存在');
+      markProcessed(input.requestId);
       const before = snapshot(source);
       source.status = 'merged';
       source.mergedIntoId = target.id;
@@ -132,6 +140,7 @@ export function createMockTagCenterClient(options: MockClientOptions = {}): Mock
       }
       const source = tags.find((tag) => tag.id === input.tagId);
       if (!source) throw new Error('标签不存在');
+      markProcessed(input.requestId);
       const before = snapshot(source);
       source.status = 'disabled';
       source.deletedAt = new Date().toISOString();

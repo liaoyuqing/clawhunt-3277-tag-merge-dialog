@@ -43,6 +43,12 @@ node scripts/serve.mjs dist 4177
 
 截图证据：`shots/01-merge-loading-confirm-disabled.png` + `shots/01.assert.json`（confirmDisabled=true、panelState=loading），`shots/06-disable-loading-confirm-disabled.png` + `shots/06.assert.json`。
 
+## 4.1 幂等与竞态（补充验收）
+
+1. 合并场景选好目标后快速连点「确认合并」3 次：网络面板只出现 1 个合并请求；提交期间按钮为 disabled，落盘后弹窗关闭并定位。
+2. 同一个 `requestId` 重复调用 `disableTag` / `mergeTags`：第二次返回 409 `duplicate_request`，标签 status、`deletedAt` 与 audit 长度都不变（`src/components/idempotency.test.tsx`）。
+3. 写入失败时弹窗保持打开、按钮恢复可点；再次提交会生成新的 `requestId`，成功后正常关窗与定位。关闭弹窗不取消已发出的请求，重开以 `listTags()` 结果为准。
+
 ## 5. 截图总表
 
 | 文件 | 画面状态 |

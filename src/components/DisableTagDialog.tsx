@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Dialog, Select, Textarea } from 'tdesign-react';
 import type { DisableResult, FieldError, Tag, TagCenterClient } from '../domain/types';
 import {
@@ -8,6 +8,7 @@ import {
   normalizeReason,
   validateDisableDraft,
 } from '../domain/tagRules';
+import { newRequestId } from '../domain/requestId';
 import { ReferenceCountPanel } from './ReferenceCountPanel';
 import { useTagReference } from './useTagReference';
 import {
@@ -40,6 +41,7 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   const source = useMemo(
     () => (tagId ? tags.find((tag) => tag.id === tagId) ?? null : null),
@@ -93,6 +95,7 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
   };
 
   const handleConfirm = async (): Promise<void> => {
+    if (submitting || submittingRef.current) return;
     if (confirmDisabled) return;
     const draft = {
       tagId: tagId ?? '',
@@ -107,8 +110,10 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
       return;
     }
     setErrors([]);
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    const requestId = newRequestId();
     try {
       const result = await client.disableTag({
         tagId: draft.tagId,
@@ -116,12 +121,15 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
         replacementTagId: draft.replacementTagId,
         migrateReferences: draft.migrateReferences,
         operatorId,
+        requestId,
       });
       setSubmitting(false);
       onDisabled(result);
     } catch (error: unknown) {
       setSubmitting(false);
       setSubmitError(error instanceof Error ? error.message : String(error));
+    } finally {
+      submittingRef.current = false;
     }
   };
 

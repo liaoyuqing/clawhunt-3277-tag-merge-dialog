@@ -207,13 +207,14 @@ describe('写入失败时不得关闭弹窗', () => {
       expect(listCalls).toBe(2);
     });
     expect(base.calls.disable).toEqual([
-      {
+      expect.objectContaining({
         tagId: 'tag-m2',
         reason: '重复标签',
         replacementTagId: null,
         migrateReferences: false,
         operatorId: 'op-3277',
-      },
+        requestId: expect.any(String),
+      }),
     ]);
   });
 
