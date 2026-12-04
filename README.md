@@ -35,7 +35,7 @@
 - `src/pages/TagCenterPage.tsx`：页面装配，负责关窗与定位。
 - `src/test/`：测试工具、挂起式引用客户端、反向对照守卫。
 - `scripts/serve.mjs`、`scripts/screenshot.mjs`：静态服务与截图脚本。
-- `shots/`：截图与每张对应的断言 JSON。
+- `shots/`：9 组已入库的静态证据（不是运行时才生成）：01…09 各一张 PNG + 同名 `.assert.json`，另有 `inventory.json`；例如 `shots/01-merge-loading-confirm-disabled.png`（44018 B）与 `shots/01.assert.json`（109 B）、`shots/09-disable-reason-too-long.png`（47596 B）与 `shots/09.assert.json`（158 B）。
 - `docs/tag-merge-deprecate.md`：浏览器逐条验收剧本、截图对照与提案对应关系。
 
 ## 对接点（依赖 S2-WB 工作台前端框架）
@@ -49,6 +49,27 @@
 
 把 `src/mock/client.ts` 的 `createMockTagCenterClient` 换成调用真实 HTTP 的客户端实现即可，组件与页面无需改动。
 
+## 后端对接契约（本单不实现后端）
+
+本单范围是管理后台的合并/停用确认弹窗（前端）。按订单约定「依赖其他工单接口时用接口桩并写明对接点」，`disableTag` / `mergeTags` 的真实服务端实现由后续工单完成；本单只定义并消费契约，不写后端代码。
+
+| 动作 | HTTP（约定） | 请求体 | 成功响应 | 失败码 |
+| --- | --- | --- | --- | --- |
+| 停用 | `POST /admin/taxonomy/tags/{tagId}/disable` | `{reason, replacementTagId, migrateReferences, operatorId}` | 200 `{tagId, status:"disabled", migratedReferences, replacementTagId}` | 400 `REASON_REQUIRED` / `REASON_TOO_LONG` / `REPLACEMENT_REQUIRED` / `REPLACEMENT_INVALID` / `CROSS_DICT`；409 `TAG_ALREADY_DISABLED` / `REFERENCE_CONFLICT`；403 `FORBIDDEN`；500 |
+| 合并 | `POST /admin/taxonomy/tags/{tagId}/merge` | `{targetTagId, migrateReferences:true, operatorId}` | 200 `{sourceTagId, targetTagId, migratedReferences, affectedTypes}` | 400 `TARGET_INVALID` / `CROSS_DICT`；409 `TAG_ALREADY_MERGED`；403 `FORBIDDEN`；500 |
+
+客户端方法签名（`src/domain/types.ts` 第 105–111 行）：
+
+- `disableTag(input: DisableInput): Promise<DisableResult>`
+- `mergeTags(input: MergeInput): Promise<MergeResult>`
+
+前端不假设成功：
+
+- 只有 promise resolve 才触发 `onDisabled` / `onMerged`：关窗、`await client.listTags()` 重新拉取、定位目标标签。
+- reject 时弹窗保持打开、显示 `submitError`、不清空 reason/替代标签/迁移勾选，也不定位。
+- `submitting` 期间确认按钮 `disabled` + `loading`，重复点击不会发出第二次请求。
+- 客户端字段校验（`REASON_*`、`REPLACEMENT_*`）在对应字段下展示；服务端 400/409/500 统一显示提交错误条，保留已填内容供重试。
+
 ## mock 与真实后端的边界（软删除与审计）
 
 `createMockTagCenterClient` 只是内存态：写入改内存数组并追加审计，刷新即回种子数据，不能当持久化实现用。换成真实客户端时，语义必须由后端保证：
@@ -57,6 +78,7 @@
 - 前端只发请求，不就地改本地状态：`TagCenterPage` 在 `onMerged` / `onDisabled` 里 `await client.listTags()` 重新拉取后再定位，标签树状态全部来自服务端。
 - `DisableInput` 已带 `operatorId`（`MergeInput` 同理），后端据此落审计，前端不自行拼操作人。
 - 原因长度：textarea 不设 `maxlength`，超过 200 字显示可见错误与 `n/200` 计数，不静默截断；后端仍需做同样校验，前端校验不是安全边界。
+- mock 里的本地 status/deletedAt 改动只用于演示；`src/mock/softDelete.test.ts` 断言的是 `client.calls.disable` / `client.calls.merge` 实际收到的指令字段（tagId、reason、replacementTagId、migrateReferences、operatorId 等），不是本地状态。
 
 ## 截图流程
 
@@ -71,5 +93,5 @@
 - AC2：首个渲染即禁用，挂起请求期间点击不产生写调用；含反向对照（把禁用条件改成只看已选目标时断言必须失败）。
 - AC2 失败分支：引用统计 8 秒未返回按失败处理，按钮保持禁用并给出重试；重试成功后恢复。
 - AC3：空/纯空白原因被拦截且零写调用；200 字通过；201 字不经过输入层截断，DOM 保留 201 字、计数器 201/200、显示可见超长错误且零写调用，退到 200 字后提交成功；含反向对照（校验改成恒真时空原因会提交成功，断言必须失败）。
-- 软删除契约：`disableTag` / `mergeTags` 只写 status 与 deletedAt 并追加 operatorId + before/after 审计；页面写入成功后重新 listTags，不就地改本地状态。
-- 成功路径：关窗并在标签树定位目标标签；写失败时弹窗不关闭。
+- 指令契约：`disableTag` / `mergeTags` 收到的请求字段与弹窗输入一致（含 operatorId）；页面写入成功后重新 listTags，不就地改本地状态。
+- 成功路径：关窗并在标签树定位目标标签；disable/merge 失败时弹窗保持打开、显示错误、保留已填内容，提交中连点只发一次请求。

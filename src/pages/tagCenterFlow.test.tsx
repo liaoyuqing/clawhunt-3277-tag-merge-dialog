@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { DisableResult } from '../domain/types';
 import { TagCenterPage } from './TagCenterPage';
 import { createMockTagCenterClient } from '../mock/client';
 import { buttonByTestId, openSelect, pickOption, setupUser } from '../test/utils';
@@ -181,7 +182,7 @@ describe('弹窗提交后关闭并在标签树定位目标标签', () => {
 });
 
 describe('写入失败时不得关闭弹窗', () => {
-  it('停用成功后页面重新拉取列表（不就地改本地状态），后端状态为 deletedAt 软删除', async () => {
+  it('停用成功后页面重新拉取列表（不就地改本地状态），发出的指令字段与输入一致', async () => {
     const user = setupUser();
     const base = createMockTagCenterClient({ referenceLatencyMs: 0, writeLatencyMs: 0 });
     let listCalls = 0;
@@ -205,9 +206,73 @@ describe('写入失败时不得关闭弹窗', () => {
     await waitFor(() => {
       expect(listCalls).toBe(2);
     });
-    expect(base.state.tags.find((tag) => tag.id === 'tag-m2')?.deletedAt).not.toBeNull();
-    expect(base.audit.length).toBe(1);
-    expect(base.audit[0].operatorId).toBe('op-3277');
+    expect(base.calls.disable).toEqual([
+      {
+        tagId: 'tag-m2',
+        reason: '重复标签',
+        replacementTagId: null,
+        migrateReferences: false,
+        operatorId: 'op-3277',
+      },
+    ]);
+  });
+
+  it('disable 接口报错时弹窗保持打开、显示错误且不清空已填内容', async () => {
+    const user = setupUser();
+    const client = createMockTagCenterClient({ referenceLatencyMs: 0, writeLatencyMs: 0, failWrite: true });
+    render(<TagCenterPage client={client} operatorId="op-3277" />);
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-tag-id]').length).toBeGreaterThan(10);
+    });
+    await openDisable(user, 'tag-m2');
+    await waitReferenceLoaded();
+    const area = screen.getByTestId('disable-reason-input').querySelector('textarea') as HTMLTextAreaElement;
+    await user.type(area, '重复标签');
+    await user.click(buttonByTestId('disable-confirm-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('disable-submit-error')).toBeTruthy();
+    });
+    expect(screen.getByTestId('disable-tag-dialog').getAttribute('data-dialog-visible')).toBe('true');
+    const kept = screen.getByTestId('disable-reason-input').querySelector('textarea') as HTMLTextAreaElement;
+    expect(kept.value).toBe('重复标签');
+    expect(document.querySelectorAll('[data-located="true"]').length).toBe(0);
+  });
+
+  it('提交中确认按钮禁用：连点两次只产生一次请求', async () => {
+    const base = createMockTagCenterClient({ referenceLatencyMs: 0, writeLatencyMs: 0 });
+    let calls = 0;
+    let settle: ((result: DisableResult) => void) | null = null;
+    const client = {
+      ...base,
+      disableTag: () => {
+        calls += 1;
+        return new Promise<DisableResult>((resolve) => {
+          settle = resolve;
+        });
+      },
+    } as typeof base;
+    const user = setupUser();
+    render(<TagCenterPage client={client} operatorId="op-3277" />);
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-tag-id]').length).toBeGreaterThan(10);
+    });
+    await openDisable(user, 'tag-m2');
+    await waitReferenceLoaded();
+    const area = screen.getByTestId('disable-reason-input').querySelector('textarea') as HTMLTextAreaElement;
+    await user.type(area, '重复标签');
+    const confirmButton = buttonByTestId('disable-confirm-button') as HTMLButtonElement;
+    await user.click(confirmButton);
+    await waitFor(() => {
+      expect(calls).toBe(1);
+    });
+    expect(confirmButton.disabled).toBe(true);
+    await user.click(confirmButton);
+    expect(calls).toBe(1);
+    settle!({ tagId: 'tag-m2', status: 'disabled', migratedReferences: 0, replacementTagId: null });
+    await waitFor(() => {
+      expect(screen.getByTestId('disable-tag-dialog').getAttribute('data-dialog-visible')).toBe('false');
+    });
   });
 
   it('merge 接口报错时弹窗保持打开并显示错误，不定位、不改标签状态', async () => {
