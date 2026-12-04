@@ -155,6 +155,7 @@ describe('AC3 停用未填原因时无法提交', () => {
     expect(counter.textContent?.trim()).toBe(`${DISABLE_REASON_MAX_LENGTH + 1}/${DISABLE_REASON_MAX_LENGTH}`);
     expect(counter.getAttribute('data-over-limit')).toBe('true');
     expect(screen.getByTestId('disable-reason-error').textContent).toContain('不能超过 200');
+    expect(area.getAttribute('aria-invalid')).toBe('true');
     await user.click(buttonByTestId('disable-confirm-button'));
     expect((client as ReturnType<typeof createMockTagCenterClient>).calls.disable.length).toBe(0);
     await user.type(area, '{Backspace}');
@@ -164,6 +165,8 @@ describe('AC3 停用未填原因时无法提交', () => {
     await waitFor(() => {
       expect((client as ReturnType<typeof createMockTagCenterClient>).calls.disable.length).toBe(1);
     });
+    expect((client as ReturnType<typeof createMockTagCenterClient>).calls.disable[0].reason.length).toBe(200);
+    expect(area.getAttribute('aria-invalid')).toBe('false');
   });
 
   it('清空已填原因后再次提交会被重新拦截（错误提示随之恢复）', async () => {

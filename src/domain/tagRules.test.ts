@@ -14,6 +14,31 @@ import type { Tag } from './types';
 
 const ids = (tags: Tag[]): string[] => tags.map((tag) => tag.id).sort();
 
+function tagWith(id: string, parentId: string | null, dictId = 'dict-x', status: Tag['status'] = 'active'): Tag {
+  return {
+    id,
+    dictId,
+    name: id,
+    parentId,
+    status,
+    mergedIntoId: null,
+    deletedAt: null,
+    orgId: 'o',
+    siteId: 's',
+    createdAt: '2026-01-01T00:00:00Z',
+  };
+}
+
+// 三级同字典：tag-a > tag-a-1 > tag-a-1-1，另有兄弟 tag-a-2、根 tag-b、跨字典 tag-o。
+const LINEAGE: Tag[] = [
+  tagWith('tag-a', null),
+  tagWith('tag-a-1', 'tag-a'),
+  tagWith('tag-a-1-1', 'tag-a-1'),
+  tagWith('tag-a-2', 'tag-a'),
+  tagWith('tag-b', null),
+  tagWith('tag-o', null, 'dict-other'),
+];
+
 describe('collectSubtreeIds', () => {
   it('返回来源标签与其全部下级，共 3 个', () => {
     const result = collectSubtreeIds(TAGS, 'tag-m1');
@@ -71,6 +96,51 @@ describe('buildReplacementOptions', () => {
     const options = buildReplacementOptions(TAGS, 'tag-d2');
     expect(ids(options)).toEqual(['tag-d1', 'tag-d1-1', 'tag-d1-2']);
     expect(options.every((tag) => tag.dictId === 'dict-deal')).toBe(true);
+  });
+});
+
+describe('buildReplacementOptions 排除自身/祖先/后代，防止同链倒挂', () => {
+  it('停用子标签 tag-a-1：父 tag-a、子 tag-a-1-1、自身都不在候选，兄弟 tag-a-2 保留', () => {
+    const options = buildReplacementOptions(LINEAGE, 'tag-a-1');
+    expect(ids(options)).toEqual(['tag-a-2', 'tag-b']);
+    for (const blocked of ['tag-a', 'tag-a-1', 'tag-a-1-1']) {
+      expect(options.some((tag) => tag.id === blocked)).toBe(false);
+    }
+  });
+
+  it('停用根标签 tag-a：直接子标签 tag-a-1 提升为根，仍在候选；孙 tag-a-1-1 排除', () => {
+    const options = buildReplacementOptions(LINEAGE, 'tag-a');
+    expect(ids(options)).toEqual(['tag-a-1', 'tag-a-2', 'tag-b']);
+    expect(options.some((tag) => tag.id === 'tag-a-1-1')).toBe(false);
+    expect(options.some((tag) => tag.id === 'tag-a')).toBe(false);
+  });
+
+  it('merge 目标仍排除源标签自身与全部子孙，A 不能合并进 A 的子节点', () => {
+    const options = buildMergeTargetOptions(LINEAGE, 'tag-a');
+    expect(ids(options)).toEqual(['tag-b']);
+    expect(validateTargetTag(LINEAGE, 'tag-a', 'tag-a-1').length).toBe(1);
+    expect(validateTargetTag(LINEAGE, 'tag-a', 'tag-a-1-1').length).toBe(1);
+  });
+
+  it('校验器拒绝祖先/后代替代标签，文案含「自身、其祖先或后代」', () => {
+    const base = { tagId: 'tag-a-1', reason: '分类调整', migrateReferences: true };
+    const ancestor = validateDisableDraft(LINEAGE, { ...base, replacementTagId: 'tag-a' });
+    const descendant = validateDisableDraft(LINEAGE, { ...base, replacementTagId: 'tag-a-1-1' });
+    expect(ancestor[0].field).toBe('replacementTagId');
+    expect(ancestor[0].message).toContain('自身、其祖先或后代');
+    expect(descendant[0].message).toContain('自身、其祖先或后代');
+  });
+
+  it('根标签的直接子标签作为替代合法；没有候选时空列表且迁移校验报错', () => {
+    expect(validateDisableDraft(LINEAGE, {
+      tagId: 'tag-a', reason: '分类调整', replacementTagId: 'tag-a-1', migrateReferences: true,
+    })).toEqual([]);
+    const solo = [tagWith('tag-solo', null, 'dict-solo')];
+    expect(buildReplacementOptions(solo, 'tag-solo')).toEqual([]);
+    const errors = validateDisableDraft(solo, {
+      tagId: 'tag-solo', reason: '分类调整', replacementTagId: null, migrateReferences: true,
+    });
+    expect(errors[0].field).toBe('replacementTagId');
   });
 });
 

@@ -27,6 +27,20 @@ export function collectSubtreeIds(tags: Tag[], rootId: string): Set<string> {
   return out;
 }
 
+/**
+ * 父链上的祖先 id（不含自身）；带环保护，脏数据不会死循环。
+ */
+export function collectAncestorIds(tags: Tag[], tagId: string): Set<string> {
+  const byId = new Map(tags.map((tag) => [tag.id, tag]));
+  const ancestors = new Set<string>();
+  let current = byId.get(tagId)?.parentId ?? null;
+  while (current && !ancestors.has(current)) {
+    ancestors.add(current);
+    current = byId.get(current)?.parentId ?? null;
+  }
+  return ancestors;
+}
+
 export function buildMergeTargetOptions(tags: Tag[], sourceId: string): Tag[] {
   const source = tags.find((tag) => tag.id === sourceId);
   if (!source) return [];
@@ -39,8 +53,23 @@ export function buildMergeTargetOptions(tags: Tag[], sourceId: string): Tag[] {
   );
 }
 
+/**
+ * 停用时的替代标签：同字典、active，排除自身、祖先与后代。
+ * 根标签停用后其直接子标签提升为根（业务规则），因此直接子标签保留为可迁移目标；
+ * 更深的后代仍排除，避免把标签直接替换进自己的子树造成分类倒挂。
+ */
 export function buildReplacementOptions(tags: Tag[], sourceId: string): Tag[] {
-  return buildMergeTargetOptions(tags, sourceId);
+  const source = tags.find((tag) => tag.id === sourceId);
+  if (!source) return [];
+  const ancestors = collectAncestorIds(tags, source.id);
+  const subtree = collectSubtreeIds(tags, source.id);
+  const isRoot = source.parentId === null;
+  return tags.filter((tag) => {
+    if (tag.dictId !== source.dictId || tag.status !== 'active') return false;
+    if (ancestors.has(tag.id)) return false;
+    if (!subtree.has(tag.id)) return true;
+    return isRoot && tag.parentId === source.id;
+  });
 }
 
 export function validateTargetTag(
@@ -80,6 +109,7 @@ export function validateDisableDraft(
     });
   }
 
+  const source = tags.find((tag) => tag.id === draft.tagId) ?? null;
   const options = buildReplacementOptions(tags, draft.tagId);
   if (draft.migrateReferences && !draft.replacementTagId) {
     errors.push({ field: 'replacementTagId', message: '勾选同时迁移引用后必须选择替代标签' });
@@ -96,9 +126,18 @@ export function validateDisableDraft(
     draft.replacementTagId &&
     !options.some((tag) => tag.id === draft.replacementTagId)
   ) {
+    const sameDict = Boolean(source && replacement && replacement.dictId === source.dictId);
+    const sameLineage =
+      source !== null &&
+      replacement !== null &&
+      (replacement.id === source.id ||
+        collectAncestorIds(tags, source.id).has(replacement.id) ||
+        collectSubtreeIds(tags, source.id).has(replacement.id));
     errors.push({
       field: 'replacementTagId',
-      message: '替代标签必须与当前标签属于同一字典',
+      message: sameDict && sameLineage
+        ? '替代标签不能是自身、其祖先或后代'
+        : '替代标签必须与当前标签属于同一字典，且不能是自身、祖先或后代',
     });
   }
   return errors;

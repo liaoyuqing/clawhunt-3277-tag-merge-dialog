@@ -16,7 +16,7 @@ node scripts/serve.mjs dist 4177
 
 1. 打开 `?scenario=merge&tag=tag-m1&refDelay=0`，等待引用面板 `data-testid="reference-panel"` 的 `data-state` 变为 `loaded`。
 2. 点击目标标签下拉（`data-testid="merge-target-select"` 内的输入框）。
-3. 期望：下拉恰好 2 项，文案为「沉睡会员」「企业会员」，容器属性 `data-target-candidate-ids` 恰为 `tag-m2,tag-m3`；知识库字典的标签不出现。
+3. 期望：下拉恰好 2 项，文案为「沉睡会员」「企业会员」，容器属性 `data-target-candidate-ids` 恰为 `tag-m2,tag-m3`；知识库字典的标签不出现。合并目标同时排除来源自身与全部子孙，避免 A 合并进 A 的子节点。
 4. 选择「企业会员」，确认按钮从禁用变为可用，提示文案变为「确认后将把全部引用迁移到目标标签」。
 5. 点击「确认合并」，期望弹窗关闭、标签树中 `[data-located="true"]` 的 `data-tag-id` 为 `tag-m3`，来源 `tag-m1` 的 `data-tag-status` 变为 `merged`。
 
@@ -28,7 +28,7 @@ node scripts/serve.mjs dist 4177
 2. 原因留空，直接点击「确认停用」。
 3. 期望：出现 `data-testid="disable-reason-error"`，文案「请填写停用原因」；`textarea#disable-reason` 的 `aria-invalid=true`；不发生任何写调用。
 4. 只输入空白或零宽字符同样被拦截；勾选「同时迁移引用」但未选替代标签时，错误出现在替代标签下方，而不是原因下方。
-5. 输入「沉睡会员与新分层重复」并确认，期望弹窗关闭、标签树定位到替代标签（勾选迁移时）或被停用标签自身，来源标签 `data-tag-status=disabled`。
+5. 输入「沉睡会员与新分层重复」并确认，期望弹窗关闭、标签树定位到替代标签（勾选迁移时）或被停用标签自身，来源标签 `data-tag-status=disabled`。替代标签只能是同字典、active，且不是自身/祖先/后代；根标签停用时其直接子标签提升为根，仍在候选，更深后代排除。若候选为空，确认按钮禁用并显示「没有可用的替代标签」，不会发出停用请求。
 6. 原因输入超过 200 字：textarea 不设 maxlength，输入框保留全部字符，计数变为 `201/200`，出现可见错误「停用原因不能超过 200 个字符」，点击确认不产生写调用；删到 200 字后错误消失并可提交。即使绕过输入层直接提交 201 字，后端契约要求返回 400 + `code=reason_too_long`，mock 以同一错误形状复现（`src/mock/reasonContract.test.ts`）。
 
 截图证据：`shots/04-disable-reason-required.png` + `shots/04.assert.json`（errorText、ariaInvalid=true、referenceTotal=41），`shots/05-disable-migrate-replacement.png` + `shots/05.assert.json`（optionCount=4），`shots/08-disable-tree-located.png` + `shots/08.assert.json`（locatedId=tag-m3、sourceStatus=disabled）。
@@ -68,7 +68,7 @@ node scripts/serve.mjs dist 4177
 | 提案承诺 | 实际产物 | 说明 |
 | --- | --- | --- |
 | `src/features/taxonomy/TagMergeDialog.tsx` | `src/components/MergeTagDialog.tsx` | 目录按 components/domain/pages 分层，组件同名同职责 |
-| `src/features/taxonomy/TagDeprecateDialog.tsx` | `src/components/DisableTagDialog.tsx` | 停用弹窗命名与其余代码统一为 Disable |
+| `src/features/taxonomy/TagDeprecateDialog.tsx` | `src/components/DisableTagDialog.tsx` | 停用弹窗命名与其余代码统一为 Disable；替代候选增加同链排除与空候选门禁 |
 | `src/features/taxonomy/useReferenceCount.ts`（count/affectedTypes/loading） | `src/components/useTagReference.ts`（status/summary/reload） | 状态机更细（idle/loading/loaded/error），另加 8 秒超时 |
 | `src/features/taxonomy/TagTreeLocator.ts`（locateTag/expandAncestors） | `src/components/TagTreePanel.tsx`（ancestorsOf + scrollIntoView + data-located） | 定位逻辑随树组件内聚 |
 | `docs/tag-merge-deprecate.md` | `docs/tag-merge-deprecate.md` | 即本文件 |

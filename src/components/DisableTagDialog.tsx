@@ -86,7 +86,8 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
       ? errorsByField.reason ?? '请填写停用原因'
       : errorsByField.reason;
 
-  const confirmDisabled = !referenceReady || submitting;
+  const noReplacementOptions = migrateReferences && replacementOptions.length === 0;
+  const confirmDisabled = !referenceReady || submitting || noReplacementOptions;
 
   const handleMigrateChange = (checked: boolean): void => {
     setMigrateReferences(checked);
@@ -226,11 +227,12 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
                   className="dialog-field__control"
                   data-testid={DISABLE_REPLACEMENT_TESTID}
                   data-replacement-candidate-ids={replacementOptions.map((tag) => tag.id).join(',')}
+                  data-replacement-candidate-count={replacementOptions.length}
                 >
                   <Select
                     value={replacementTagId ?? undefined}
                     options={replacementSelectOptions}
-                    placeholder="请选择同字典下的替代标签"
+                    placeholder="请选择同字典、非同链的替代标签"
                     popupProps={{ attach: 'body', zIndex: 5000 }}
                     onChange={(value) => {
                       setReplacementTagId(typeof value === 'string' && value.length > 0 ? value : null);
@@ -238,6 +240,11 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
                     }}
                   />
                 </div>
+                {replacementOptions.length === 0 ? (
+                  <p className="dialog-error" data-testid="disable-replacement-empty" role="alert">
+                    没有可用的替代标签（须同字典且非同链），请取消勾选或调整标签
+                  </p>
+                ) : null}
                 {errorsByField.replacementTagId ? (
                   <p className="dialog-error" data-testid="disable-replacement-error" role="alert">
                     {errorsByField.replacementTagId}
@@ -300,7 +307,9 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
                 : '引用数量加载中，暂不可确认'
               : submitting
                 ? '正在提交'
-                : '确认后标签立即停用，不可再被业务对象选用'}
+                : noReplacementOptions
+                  ? '没有可用的替代标签，无法在迁移引用时停用'
+                  : '确认后标签立即停用，不可再被业务对象选用'}
           </p>
         </div>
       </Dialog>
