@@ -1,4 +1,5 @@
 import { DICTIONARIES, TAGS, referenceBuckets } from './fixtures';
+import { DISABLE_REASON_MAX_LENGTH, normalizeReason } from '../domain/tagRules';
 import type {
   DisableInput,
   DisableResult,
@@ -24,6 +25,22 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+/**
+ * 模拟后端 HTTP 错误的形状：code 是契约里的稳定判据，前端错误条与之一致。
+ * reason > 200 时真实后端返回 400 + code=reason_too_long，mock 用同一错误形状。
+ */
+export class MockApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'MockApiError';
+    this.status = status;
+    this.code = code;
+  }
 }
 
 export interface MockClient extends TagCenterClient {
@@ -106,6 +123,13 @@ export function createMockTagCenterClient(options: MockClientOptions = {}): Mock
       calls.disable.push({ ...input });
       await wait(writeLatencyMs);
       if (options.failWrite) throw new Error('停用失败：引用迁移目标不可用');
+      if (normalizeReason(input.reason).length > DISABLE_REASON_MAX_LENGTH) {
+        throw new MockApiError(
+          400,
+          'reason_too_long',
+          `停用原因不能超过 ${DISABLE_REASON_MAX_LENGTH} 个字符`,
+        );
+      }
       const source = tags.find((tag) => tag.id === input.tagId);
       if (!source) throw new Error('标签不存在');
       const before = snapshot(source);

@@ -29,7 +29,7 @@ node scripts/serve.mjs dist 4177
 3. 期望：出现 `data-testid="disable-reason-error"`，文案「请填写停用原因」；`textarea#disable-reason` 的 `aria-invalid=true`；不发生任何写调用。
 4. 只输入空白或零宽字符同样被拦截；勾选「同时迁移引用」但未选替代标签时，错误出现在替代标签下方，而不是原因下方。
 5. 输入「沉睡会员与新分层重复」并确认，期望弹窗关闭、标签树定位到替代标签（勾选迁移时）或被停用标签自身，来源标签 `data-tag-status=disabled`。
-6. 原因输入超过 200 字：textarea 不设 maxlength，输入框保留全部字符，计数变为 `201/200`，出现可见错误「停用原因不能超过 200 个字符」，点击确认不产生写调用；删到 200 字后错误消失并可提交。
+6. 原因输入超过 200 字：textarea 不设 maxlength，输入框保留全部字符，计数变为 `201/200`，出现可见错误「停用原因不能超过 200 个字符」，点击确认不产生写调用；删到 200 字后错误消失并可提交。即使绕过输入层直接提交 201 字，后端契约要求返回 400 + `code=reason_too_long`，mock 以同一错误形状复现（`src/mock/reasonContract.test.ts`）。
 
 截图证据：`shots/04-disable-reason-required.png` + `shots/04.assert.json`（errorText、ariaInvalid=true、referenceTotal=41），`shots/05-disable-migrate-replacement.png` + `shots/05.assert.json`（optionCount=4），`shots/08-disable-tree-located.png` + `shots/08.assert.json`（locatedId=tag-m3、sourceStatus=disabled）。
 超长边界：`shots/09-disable-reason-too-long.png` + `shots/09.assert.json`（valueLength=201、counter=201/200、ariaInvalid=true、sourceStatus=active）。
@@ -39,7 +39,7 @@ node scripts/serve.mjs dist 4177
 1. 打开 `?scenario=merge&tag=tag-m1&refDelay=6000`，面板 `data-state=loading`。
 2. 期望：确认按钮 `disabled=true`（渲染为真实 button），提示文案「引用数量加载中，暂不可确认」；此时点击按钮不产生任何合并调用。
 3. 停用弹窗同一规则：`?scenario=disable&tag=tag-m2&refDelay=6000`，`data-testid="disable-confirm-button"` 的 `disabled=true`。
-4. 引用统计超过 8 秒未返回时按失败处理：面板 `data-state=error`，按钮仍禁用，并出现「重新加载引用数量」链接；重试成功后按钮才可用。
+4. 引用统计超过 8 秒未返回时按失败处理：面板 `data-state=error`，确认按钮仍禁用，并出现「重新加载引用数量」与「仍要停用（不迁移引用）」两个链接。点前者重试，成功后按钮才可用；点后者后确认按钮才可用，再点「确认停用」发出的请求体固定 `migrateReferences=false`、`replacementTagId=null`（引用未统计完，不允许迁移）。
 
 截图证据：`shots/01-merge-loading-confirm-disabled.png` + `shots/01.assert.json`（confirmDisabled=true、panelState=loading），`shots/06-disable-loading-confirm-disabled.png` + `shots/06.assert.json`。
 

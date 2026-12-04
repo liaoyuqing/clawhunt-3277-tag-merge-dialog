@@ -25,12 +25,14 @@ export interface DisableTagDialogProps {
   tags: Tag[];
   client: TagCenterClient;
   operatorId: string;
+  /** 仅测试用：默认 8 秒，见 useTagReference。 */
+  referenceTimeoutMs?: number;
   onClose: () => void;
   onDisabled: (result: DisableResult) => void;
 }
 
 export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
-  const { visible, tagId, tags, client, operatorId, onClose, onDisabled } = props;
+  const { visible, tagId, tags, client, operatorId, referenceTimeoutMs, onClose, onDisabled } = props;
   const [reason, setReason] = useState('');
   const [replacementTagId, setReplacementTagId] = useState<string | null>(null);
   const [migrateReferences, setMigrateReferences] = useState(false);
@@ -38,6 +40,8 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // 引用超时/失败后，用户显式选择「不迁移引用」才允许提交；请求体固定 migrateReferences=false。
+  const [forceWithoutReference, setForceWithoutReference] = useState(false);
 
   const source = useMemo(
     () => (tagId ? tags.find((tag) => tag.id === tagId) ?? null : null),
@@ -47,7 +51,7 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
     () => (tagId ? buildReplacementOptions(tags, tagId) : []),
     [tags, tagId],
   );
-  const reference = useTagReference(client, visible ? tagId : null, visible);
+  const reference = useTagReference(client, visible ? tagId : null, visible, referenceTimeoutMs);
   const errorsByField = useMemo(() => errorsToMap(errors), [errors]);
 
   useEffect(() => {
@@ -59,6 +63,7 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
       setTouched(false);
       setSubmitting(false);
       setSubmitError(null);
+      setForceWithoutReference(false);
     }
   }, [visible]);
 
@@ -69,10 +74,16 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
     setErrors([]);
     setTouched(false);
     setSubmitError(null);
+    setForceWithoutReference(false);
   }, [tagId]);
+
+  useEffect(() => {
+    if (reference.status === 'loaded') setForceWithoutReference(false);
+  }, [reference.status]);
 
   const reasonTrimmed = normalizeReason(reason);
   const referenceReady = reference.status === 'loaded';
+  const referenceFailed = reference.status === 'error';
   const reasonLength = reasonTrimmed.length;
   const reasonOverLimit = reasonLength > DISABLE_REASON_MAX_LENGTH;
   const reasonError = reasonOverLimit
@@ -81,12 +92,20 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
       ? errorsByField.reason ?? '请填写停用原因'
       : errorsByField.reason;
 
-  const confirmDisabled = !referenceReady || submitting;
+  const effectiveMigrate = forceWithoutReference ? false : migrateReferences;
+  const confirmDisabled = (!referenceReady && !forceWithoutReference) || submitting;
 
   const handleMigrateChange = (checked: boolean): void => {
     setMigrateReferences(checked);
     setErrors([]);
     if (!checked) setReplacementTagId(null);
+  };
+
+  const handleForceWithoutReference = (): void => {
+    setForceWithoutReference(true);
+    setMigrateReferences(false);
+    setReplacementTagId(null);
+    setErrors([]);
   };
 
   const handleConfirm = async (): Promise<void> => {
@@ -95,7 +114,7 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
       tagId: tagId ?? '',
       reason,
       replacementTagId,
-      migrateReferences,
+      migrateReferences: effectiveMigrate,
     };
     const nextErrors = validateDisableDraft(tags, draft);
     setTouched(true);
@@ -111,7 +130,7 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
         tagId: draft.tagId,
         reason: normalizeReason(draft.reason),
         replacementTagId: draft.replacementTagId,
-        migrateReferences: draft.migrateReferences,
+        migrateReferences: effectiveMigrate,
         operatorId,
       });
       setSubmitting(false);
@@ -181,14 +200,27 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
               emptyHint="当前标签没有业务对象引用，停用不会影响任何业务数据。"
             />
             {reference.status === 'error' ? (
-              <button
-                type="button"
-                className="dialog-link"
-                data-testid="disable-reference-retry"
-                onClick={reference.reload}
-              >
-                重新加载引用数量
-              </button>
+              <div className="dialog-actions">
+                <button
+                  type="button"
+                  className="dialog-link"
+                  data-testid="disable-reference-retry"
+                  onClick={reference.reload}
+                >
+                  重新加载引用数量
+                </button>
+                {!forceWithoutReference ? (
+                  <button
+                    type="button"
+                    className="dialog-link dialog-link--danger"
+                    data-testid="disable-force-confirm"
+                    disabled={submitting}
+                    onClick={handleForceWithoutReference}
+                  >
+                    仍要停用（不迁移引用）
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
 
@@ -196,6 +228,7 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
             <Checkbox
               data-testid={DISABLE_MIGRATE_TESTID}
               checked={migrateReferences}
+              disabled={referenceFailed}
               onChange={(checked) => handleMigrateChange(Boolean(checked))}
             >
               同时迁移引用
@@ -281,8 +314,10 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
           ) : null}
           <p className="dialog-hint" data-testid="disable-confirm-hint">
             {!referenceReady
-              ? reference.status === 'error'
-                ? '引用数量加载失败，无法确认'
+              ? referenceFailed
+                ? forceWithoutReference
+                  ? '引用数量未加载，已选择不迁移引用，请再次点击确认停用'
+                  : '引用数量加载失败或超时，请重试，或选择不迁移引用后停用'
                 : '引用数量加载中，暂不可确认'
               : submitting
                 ? '正在提交'

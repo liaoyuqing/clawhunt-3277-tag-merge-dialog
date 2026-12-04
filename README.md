@@ -55,8 +55,8 @@
 
 | 动作 | HTTP（约定） | 请求体 | 成功响应 | 失败码 |
 | --- | --- | --- | --- | --- |
-| 停用 | `POST /admin/taxonomy/tags/{tagId}/disable` | `{reason, replacementTagId, migrateReferences, operatorId}` | 200 `{tagId, status:"disabled", migratedReferences, replacementTagId}` | 400 `REASON_REQUIRED` / `REASON_TOO_LONG` / `REPLACEMENT_REQUIRED` / `REPLACEMENT_INVALID` / `CROSS_DICT`；409 `TAG_ALREADY_DISABLED` / `REFERENCE_CONFLICT`；403 `FORBIDDEN`；500 |
-| 合并 | `POST /admin/taxonomy/tags/{tagId}/merge` | `{targetTagId, migrateReferences:true, operatorId}` | 200 `{sourceTagId, targetTagId, migratedReferences, affectedTypes}` | 400 `TARGET_INVALID` / `CROSS_DICT`；409 `TAG_ALREADY_MERGED`；403 `FORBIDDEN`；500 |
+| 停用 | `POST /admin/taxonomy/tags/{tagId}/disable` | `{reason, replacementTagId, migrateReferences, operatorId}` | 200 `{tagId, status:"disabled", migratedReferences, replacementTagId}` | 400 `reason_required` / `reason_too_long` / `replacement_required` / `replacement_invalid` / `cross_dict`；409 `tag_already_disabled` / `reference_conflict`；403 `forbidden`；500 |
+| 合并 | `POST /admin/taxonomy/tags/{tagId}/merge` | `{targetTagId, migrateReferences:true, operatorId}` | 200 `{sourceTagId, targetTagId, migratedReferences, affectedTypes}` | 400 `target_invalid` / `cross_dict`；409 `tag_already_merged`；403 `forbidden`；500 |
 
 客户端方法签名（`src/domain/types.ts` 第 105–111 行）：
 
@@ -77,7 +77,8 @@
 - `disableTag` / `mergeTags` 由后端在同一事务里写 `deleted_at` 完成软删除（不物理删行），并保留审计记录：`operatorId`、`before` / `after`（status、mergedIntoId、deletedAt）、发生时间。`Tag` 已含 `deletedAt`，审计结构见 `src/domain/types.ts` 的 `TagAuditEntry`。
 - 前端只发请求，不就地改本地状态：`TagCenterPage` 在 `onMerged` / `onDisabled` 里 `await client.listTags()` 重新拉取后再定位，标签树状态全部来自服务端。
 - `DisableInput` 已带 `operatorId`（`MergeInput` 同理），后端据此落审计，前端不自行拼操作人。
-- 原因长度：textarea 不设 `maxlength`，超过 200 字显示可见错误与 `n/200` 计数，不静默截断；后端仍需做同样校验，前端校验不是安全边界。
+- 原因长度：textarea 不设 `maxlength`，超过 200 字显示可见错误与 `n/200` 计数，不静默截断。后端对归一化后长度 > 200 必须返回 HTTP 400 + `code=reason_too_long`（与前端错误条同一文案「停用原因不能超过 200 个字符」）；mock 用 `MockApiError(400, 'reason_too_long', ...)` 复现同一错误形状，`src/mock/reasonContract.test.ts` 断言 201 字触发、200 字通过。前端 `maxlength`/禁用只是第一道，错误码判据不丢。
+- 引用超时：8 秒未返回进入 `error` 态，确认按钮仍 `disabled`；用户点「重新加载引用数量」重试，或点「仍要停用（不迁移引用）」后再点确认停用，提交体固定 `migrateReferences=false`、`replacementTagId=null`。该分支不允许迁移引用，避免引用未统计完就迁移。
 - mock 里的本地 status/deletedAt 改动只用于演示；`src/mock/softDelete.test.ts` 断言的是 `client.calls.disable` / `client.calls.merge` 实际收到的指令字段（tagId、reason、replacementTagId、migrateReferences、operatorId 等），不是本地状态。
 
 ## 截图流程
@@ -85,13 +86,15 @@
 1. `npm run build` 生成 dist/。
 2. 起静态服务：`node scripts/serve.mjs dist 4177`。
 3. 另开终端：`npm run shots`（可用 `SHOT_HOST` / `SHOT_PORT` 环境变量指向服务地址，用 `CHROME_PATH` 指定浏览器可执行文件）。
-4. 产物在 `shots/`，每张 png 旁有同名 `*.assert.json` 记录关键断言值。
+4. 产物在 `shots/`，每张 png 旁有同名 `*.assert.json` 记录关键断言值；脚本末行打印 `SHOTS_EXIT=0 shots=N`（当前 N=9）。
+
+截图可复现的是 assert.json 里的判定值（候选数、引用总数、错误文案、`aria-invalid`、计数、定位 id）与生成命令/退出码；PNG 字节会随浏览器版本、字体回退、渲染时序变化，不承诺字节级一致。`inventory.json` 记录的是本机一次实测体积，仅作参考。
 
 ## 单测覆盖
 
 - AC1：候选集合与领域规则集合相等，跨字典数量为 0；含反向对照（朴素全站过滤会漏出 6 个跨字典候选，守卫必须抛错）。
 - AC2：首个渲染即禁用，挂起请求期间点击不产生写调用；含反向对照（把禁用条件改成只看已选目标时断言必须失败）。
-- AC2 失败分支：引用统计 8 秒未返回按失败处理，按钮保持禁用并给出重试；重试成功后恢复。
-- AC3：空/纯空白原因被拦截且零写调用；200 字通过；201 字不经过输入层截断，DOM 保留 201 字、计数器 201/200、显示可见超长错误且零写调用，退到 200 字后提交成功；含反向对照（校验改成恒真时空原因会提交成功，断言必须失败）。
+- AC2 失败分支：引用统计 8 秒未返回按失败处理，按钮保持禁用并给出重试；重试成功后恢复。超时态下点「仍要停用（不迁移引用）」二次确认后才发请求，且 `migrateReferences=false`（`src/components/referenceTimeout.test.tsx`）。
+- AC3：空/纯空白原因被拦截且零写调用；200 字通过；201 字不经过输入层截断，DOM 保留 201 字、计数器 201/200、显示可见超长错误且零写调用，退到 200 字后提交成功；含反向对照（校验改成恒真时空原因会提交成功，断言必须失败）。后端契约与 mock 的 `reason_too_long` 见 `src/mock/reasonContract.test.ts`。
 - 指令契约：`disableTag` / `mergeTags` 收到的请求字段与弹窗输入一致（含 operatorId）；页面写入成功后重新 listTags，不就地改本地状态。
 - 成功路径：关窗并在标签树定位目标标签；disable/merge 失败时弹窗保持打开、显示错误、保留已填内容，提交中连点只发一次请求。

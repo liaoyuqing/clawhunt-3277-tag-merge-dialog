@@ -227,6 +227,17 @@ body {
   font-size: 12px;
 }
 
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.dialog-link--danger {
+  color: var(--danger);
+}
+
 .dialog-footer {
   display: flex;
   justify-content: flex-end;

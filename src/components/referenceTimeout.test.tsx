@@ -1,7 +1,10 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { REFERENCE_TIMEOUT_MS, useTagReference } from './useTagReference';
-import type { ReferenceSummary, TagCenterClient } from '../domain/types';
+import { DisableTagDialog } from './DisableTagDialog';
+import { TAGS } from '../mock/fixtures';
+import { buttonByTestId, setupUser } from '../test/utils';
+import type { DisableInput, ReferenceSummary, TagCenterClient } from '../domain/types';
 
 const SUMMARY: ReferenceSummary = {
   tagId: 'tag-m1',
@@ -63,5 +66,53 @@ describe('引用统计超时保护（AC2 的失败分支）', () => {
     rerender({ enabled: false });
     await waitFor(() => expect(result.current.status).toBe('idle'));
     expect(result.current.errorMessage).toBeNull();
+  });
+
+  it('弹窗超时后确认仍禁用；点「仍要停用（不迁移引用）」二次确认后只发 1 次请求且 migrateReferences=false', async () => {
+    const user = setupUser();
+    const calls: DisableInput[] = [];
+    const client: TagCenterClient = {
+      listDictionaries: () => Promise.resolve([]),
+      listTags: () => Promise.resolve([]),
+      getReferenceSummary: () => new Promise<ReferenceSummary>(() => {}),
+      mergeTags: async () => {
+        throw new Error('测试内不应调用 mergeTags');
+      },
+      disableTag: async (input) => {
+        calls.push(input);
+        return { tagId: input.tagId, status: 'disabled', migratedReferences: 0, replacementTagId: null };
+      },
+    };
+    render(
+      <DisableTagDialog
+        visible
+        tagId="tag-m2"
+        tags={TAGS}
+        client={client}
+        operatorId="op-3277"
+        referenceTimeoutMs={40}
+        onClose={() => {}}
+        onDisabled={() => {}}
+      />,
+    );
+    await user.type(screen.getByTestId('disable-reason-input').querySelector('textarea') as HTMLTextAreaElement, '引用统计超时');
+    await waitFor(
+      () => expect(screen.getByTestId('reference-panel').getAttribute('data-state')).toBe('error'),
+      { timeout: 2000 },
+    );
+    const confirm = buttonByTestId('disable-confirm-button');
+    expect(confirm.disabled).toBe(true);
+    expect(calls.length).toBe(0);
+    expect(screen.getByTestId('disable-confirm-hint').textContent).toContain('或选择不迁移引用');
+
+    await user.click(buttonByTestId('disable-force-confirm'));
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    expect(calls.length).toBe(0);
+    expect(screen.getByTestId('disable-confirm-hint').textContent).toContain('再次点击确认停用');
+
+    await user.click(confirm);
+    await waitFor(() => expect(calls.length).toBe(1));
+    expect(calls[0].migrateReferences).toBe(false);
+    expect(calls[0].replacementTagId).toBeNull();
   });
 });

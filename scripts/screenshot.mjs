@@ -200,6 +200,7 @@ async function main() {
   }
   await writeFile(join(OUT, 'inventory.json'), JSON.stringify({ capturedAt: 'fixed', files: inventory }, null, 2));
   for (const item of inventory) process.stdout.write(`${item.file}\t${item.bytes}\n`);
+  process.stdout.write(`SHOTS_EXIT=0 shots=${results.length}\n`);
 }
 
 main().catch((error) => {
