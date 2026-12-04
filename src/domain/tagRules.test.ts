@@ -5,6 +5,7 @@ import {
   buildReplacementOptions,
   collectSubtreeIds,
   errorsToMap,
+  normalizeReason,
   validateDisableDraft,
   validateTargetTag,
 } from './tagRules';
@@ -142,6 +143,83 @@ describe('validateDisableDraft 停用原因必填', () => {
 
   it('未勾选迁移时忽略替代标签为空', () => {
     expect(validateDisableDraft(TAGS, { ...base, replacementTagId: null })).toEqual([]);
+  });
+});
+
+describe('normalizeReason 剥离零宽字符', () => {
+  it('纯零宽字符归一化后为空串', () => {
+    expect(normalizeReason('\u200B\u200B')).toBe('');
+    expect(normalizeReason('\u200B\u200C\u200D\uFEFF\u2060').length).toBe(0);
+  });
+
+  it('可见文字夹零宽字符：剥离后保留全部可见字符，长度为 4', () => {
+    expect(normalizeReason('分类\u200B调整')).toBe('分类调整');
+    expect(normalizeReason('分类\u200B调整').length).toBe(4);
+  });
+
+  it('首尾零宽字符连同空白一起被剥离', () => {
+    expect(normalizeReason(' \uFEFF分类调整\u2060 ')).toBe('分类调整');
+  });
+
+  it('只处理零宽字符，不吞掉普通中文与英文数字', () => {
+    expect(normalizeReason('分类 2026 v2')).toBe('分类 2026 v2');
+  });
+});
+
+describe('validateDisableDraft 零宽字符与替代标签状态', () => {
+  const base = { tagId: 'tag-m2', reason: '分类体系调整', replacementTagId: null, migrateReferences: false };
+
+  it('原因只含零宽字符时仍报必填，字段为 reason', () => {
+    const errors = validateDisableDraft(TAGS, { ...base, reason: '\u200B\u200B\u200D' });
+    expect(errors.length).toBe(1);
+    expect(errors[0].field).toBe('reason');
+    expect(errors[0].message).toContain('请填写停用原因');
+  });
+
+  it('200 个可见字符夹 10 个零宽字符通过：长度按剥离后可见字符计', () => {
+    const visible = '标'.repeat(DISABLE_REASON_MAX_LENGTH);
+    const raw = visible.slice(0, DISABLE_REASON_MAX_LENGTH / 2) + '\u200B'.repeat(10) + visible.slice(DISABLE_REASON_MAX_LENGTH / 2);
+    expect(normalizeReason(raw).length).toBe(DISABLE_REASON_MAX_LENGTH);
+    expect(validateDisableDraft(TAGS, { ...base, reason: raw })).toEqual([]);
+  });
+
+  it('201 个可见字符夹零宽字符仍报超长', () => {
+    const raw = '标'.repeat(DISABLE_REASON_MAX_LENGTH + 1) + '\u200B';
+    const errors = validateDisableDraft(TAGS, { ...base, reason: raw });
+    expect(errors.length).toBe(1);
+    expect(errors[0].message).toContain('200');
+  });
+
+  it('替代标签被置为已合并状态时显式报状态错误，而不是跨字典错误', () => {
+    const merged = TAGS.map((tag) => (tag.id === 'tag-m3' ? { ...tag, status: 'merged' as const } : tag));
+    const errors = validateDisableDraft(merged, {
+      ...base,
+      migrateReferences: true,
+      replacementTagId: 'tag-m3',
+    });
+    expect(errors.length).toBe(1);
+    expect(errors[0].field).toBe('replacementTagId');
+    expect(errors[0].message).toContain('已停用或已合并');
+  });
+
+  it('替代标签本来就是已停用状态时同样报状态错误', () => {
+    const errors = validateDisableDraft(TAGS, {
+      ...base,
+      migrateReferences: true,
+      replacementTagId: 'tag-m4',
+    });
+    expect(errors.length).toBe(1);
+    expect(errors[0].message).toContain('已停用或已合并');
+  });
+
+  it('替代标签 active 但跨字典时仍是跨字典错误', () => {
+    const errors = validateDisableDraft(TAGS, {
+      ...base,
+      migrateReferences: true,
+      replacementTagId: 'tag-k2',
+    });
+    expect(errors.length).toBe(1);
+    expect(errors[0].message).toContain('同一字典');
   });
 });
 

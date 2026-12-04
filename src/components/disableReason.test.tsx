@@ -212,6 +212,65 @@ describe('AC3 停用未填原因时无法提交', () => {
   });
 });
 
+describe('停用原因零宽字符绕过（归一化后判空）', () => {
+  it('只填零宽字符时确认被拦截：显示必填错误，disable 调用数为 0', async () => {
+    const user = setupUser();
+    const client = renderDisable('tag-m2');
+    await settleReference(client);
+    await user.click(reasonTextarea());
+    await user.paste('\u200B\u200B\u200D');
+    expect(buttonByTestId('disable-confirm-button').disabled).toBe(false);
+    await user.click(buttonByTestId('disable-confirm-button'));
+    await waitFor(() => {
+      expect(screen.getByTestId('disable-reason-error')).toBeTruthy();
+    });
+    expect(screen.getByTestId('disable-reason-error').textContent).toContain('请填写停用原因');
+    expect(reasonTextarea().getAttribute('aria-invalid')).toBe('true');
+    expect((client as ReturnType<typeof createMockTagCenterClient>).calls.disable.length).toBe(0);
+  });
+
+  it('可见文字夹零宽字符时提交成功，写入后端的 reason 已剥离零宽字符', async () => {
+    const user = setupUser();
+    const client = createMockTagCenterClient({ referenceLatencyMs: 0, writeLatencyMs: 0 });
+    render(
+      <DisableTagDialog
+        visible
+        tagId="tag-m2"
+        tags={TAGS}
+        client={client}
+        operatorId="op-3277"
+        onClose={() => {}}
+        onDisabled={() => {}}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('reference-panel').getAttribute('data-state')).toBe('loaded');
+    });
+    await user.click(reasonTextarea());
+    await user.paste('分类\u200B调整');
+    await user.click(buttonByTestId('disable-confirm-button'));
+    await waitFor(() => {
+      expect(client.calls.disable.length).toBe(1);
+    });
+    expect(client.calls.disable[0].reason).toBe('分类调整');
+    expect(client.calls.disable[0].reason.length).toBe(4);
+  });
+
+  it('反向对照：把归一化改成恒等函数时纯零宽原因会通过，断言必须失败', async () => {
+    const { validateDisableDraft } = await import('../domain/tagRules');
+    const errors = validateDisableDraft(TAGS, {
+      tagId: 'tag-m2',
+      reason: '\u200B\u200B',
+      replacementTagId: null,
+      migrateReferences: false,
+    });
+    expect(errors.length).toBe(1);
+    const identity = (raw: string): string => raw.trim();
+    expect(identity('\u200B\u200B').length).toBe(2);
+    expect(errors[0].message).toContain('请填写停用原因');
+  });
+});
+
 describe('停用弹窗引用统计与受影响对象类型', () => {
   it('tag-m2 面板显示 41 条引用、4 类对象，且桶计数之和等于总数', async () => {
     const client = renderDisable('tag-m2');

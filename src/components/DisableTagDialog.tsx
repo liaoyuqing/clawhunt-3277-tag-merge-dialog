@@ -5,6 +5,7 @@ import {
   DISABLE_REASON_MAX_LENGTH,
   buildReplacementOptions,
   errorsToMap,
+  normalizeReason,
   validateDisableDraft,
 } from '../domain/tagRules';
 import { ReferenceCountPanel } from './ReferenceCountPanel';
@@ -70,7 +71,7 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
     setSubmitError(null);
   }, [tagId]);
 
-  const reasonTrimmed = reason.trim();
+  const reasonTrimmed = normalizeReason(reason);
   const referenceReady = reference.status === 'loaded';
   const reasonError = touched && reasonTrimmed.length === 0 ? errorsByField.reason ?? '请填写停用原因' : errorsByField.reason;
 
@@ -102,7 +103,7 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
     try {
       const result = await client.disableTag({
         tagId: draft.tagId,
-        reason: draft.reason.trim(),
+        reason: normalizeReason(draft.reason),
         replacementTagId: draft.replacementTagId,
         migrateReferences: draft.migrateReferences,
         operatorId,

@@ -1,5 +1,11 @@
 import type { FieldError, Tag } from './types';
 
+export const INVISIBLE_CHARS_PATTERN = /[\u200B\u200C\u200D\uFEFF\u2060]/g;
+
+export function normalizeReason(raw: string): string {
+  return raw.replace(INVISIBLE_CHARS_PATTERN, '').trim();
+}
+
 export function collectSubtreeIds(tags: Tag[], rootId: string): Set<string> {
   const childrenOf = new Map<string, string[]>();
   for (const tag of tags) {
@@ -64,7 +70,7 @@ export function validateDisableDraft(
   draft: { tagId: string; reason: string; replacementTagId: string | null; migrateReferences: boolean },
 ): FieldError[] {
   const errors: FieldError[] = [];
-  const reason = draft.reason.trim();
+  const reason = normalizeReason(draft.reason);
   if (reason.length === 0) {
     errors.push({ field: 'reason', message: '请填写停用原因' });
   } else if (reason.length > DISABLE_REASON_MAX_LENGTH) {
@@ -78,7 +84,15 @@ export function validateDisableDraft(
   if (draft.migrateReferences && !draft.replacementTagId) {
     errors.push({ field: 'replacementTagId', message: '勾选同时迁移引用后必须选择替代标签' });
   }
-  if (
+  const replacement = draft.replacementTagId
+    ? tags.find((tag) => tag.id === draft.replacementTagId) ?? null
+    : null;
+  if (replacement && replacement.status !== 'active') {
+    errors.push({
+      field: 'replacementTagId',
+      message: '替代标签不能是已停用或已合并的标签',
+    });
+  } else if (
     draft.replacementTagId &&
     !options.some((tag) => tag.id === draft.replacementTagId)
   ) {

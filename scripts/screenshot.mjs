@@ -19,7 +19,7 @@ async function shot(page, name, note) {
   record(name, file, note);
 }
 
-// 通过下拉容器上的 data-testid 定位输入框，避免依赖占位文案。
+// 通过下拉容器上的 data-testid 定位输入框，避免依赖输入框内的提示文案。
 async function openSelect(page, holderTestId) {
   const input = page.locator(`[data-testid="${holderTestId}"] input`);
   await input.click();

@@ -3,7 +3,7 @@
   "files": [
     {
       "file": "01-merge-loading-confirm-disabled.png",
-      "bytes": 44950
+      "bytes": 44002
     },
     {
       "file": "01.assert.json",
@@ -11,7 +11,7 @@
     },
     {
       "file": "02-merge-target-scope.png",
-      "bytes": 49451
+      "bytes": 48506
     },
     {
       "file": "02.assert.json",
@@ -19,7 +19,7 @@
     },
     {
       "file": "03-merge-loaded-counts.png",
-      "bytes": 50551
+      "bytes": 49921
     },
     {
       "file": "03.assert.json",
@@ -27,7 +27,7 @@
     },
     {
       "file": "04-disable-reason-required.png",
-      "bytes": 48861
+      "bytes": 47565
     },
     {
       "file": "04.assert.json",
@@ -35,7 +35,7 @@
     },
     {
       "file": "05-disable-migrate-replacement.png",
-      "bytes": 55392
+      "bytes": 53880
     },
     {
       "file": "05.assert.json",
@@ -43,7 +43,7 @@
     },
     {
       "file": "06-disable-loading-confirm-disabled.png",
-      "bytes": 44762
+      "bytes": 44211
     },
     {
       "file": "06.assert.json",
@@ -51,7 +51,7 @@
     },
     {
       "file": "07-merge-tree-located.png",
-      "bytes": 40060
+      "bytes": 39394
     },
     {
       "file": "07.assert.json",
@@ -59,7 +59,7 @@
     },
     {
       "file": "08-disable-tree-located.png",
-      "bytes": 37873
+      "bytes": 37088
     },
     {
       "file": "08.assert.json",
