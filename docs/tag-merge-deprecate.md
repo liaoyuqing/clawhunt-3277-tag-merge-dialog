@@ -29,8 +29,10 @@ node scripts/serve.mjs dist 4177
 3. 期望：出现 `data-testid="disable-reason-error"`，文案「请填写停用原因」；`textarea#disable-reason` 的 `aria-invalid=true`；不发生任何写调用。
 4. 只输入空白或零宽字符同样被拦截；勾选「同时迁移引用」但未选替代标签时，错误出现在替代标签下方，而不是原因下方。
 5. 输入「沉睡会员与新分层重复」并确认，期望弹窗关闭、标签树定位到替代标签（勾选迁移时）或被停用标签自身，来源标签 `data-tag-status=disabled`。
+6. 原因输入超过 200 字：textarea 不设 maxlength，输入框保留全部字符，计数变为 `201/200`，出现可见错误「停用原因不能超过 200 个字符」，点击确认不产生写调用；删到 200 字后错误消失并可提交。
 
 截图证据：`shots/04-disable-reason-required.png` + `shots/04.assert.json`（errorText、ariaInvalid=true、referenceTotal=41），`shots/05-disable-migrate-replacement.png` + `shots/05.assert.json`（optionCount=4），`shots/08-disable-tree-located.png` + `shots/08.assert.json`（locatedId=tag-m3、sourceStatus=disabled）。
+超长边界：`shots/09-disable-reason-too-long.png` + `shots/09.assert.json`（valueLength=201、counter=201/200、ariaInvalid=true、sourceStatus=active）。
 
 ## 4. 剧本 C：引用没统计完不许确认（AC2）
 
@@ -53,6 +55,7 @@ node scripts/serve.mjs dist 4177
 | `06-disable-loading-confirm-disabled.png` | 停用弹窗引用加载中，确认禁用 |
 | `07-merge-tree-located.png` | 合并完成后定位到目标标签 |
 | `08-disable-tree-located.png` | 停用完成后定位到替代标签 |
+| `09-disable-reason-too-long.png` | 原因 201 字不截断，可见超长错误（201/200） |
 
 ## 6. 与投标提案的对应关系
 

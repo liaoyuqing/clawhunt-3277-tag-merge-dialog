@@ -30,9 +30,27 @@ export interface Tag {
   parentId: string | null;
   status: TagStatus;
   mergedIntoId: string | null;
+  /** 后端软删除时间；停用/合并只置该字段，不物理删除记录。 */
+  deletedAt: string | null;
   orgId: string;
   siteId: string;
   createdAt: string;
+}
+
+export interface AuditSnapshot {
+  status: TagStatus;
+  mergedIntoId: string | null;
+  deletedAt: string | null;
+}
+
+/** 真实后端在写 deleted_at 的同一事务里落审计；前端只提交 operatorId。 */
+export interface TagAuditEntry {
+  action: 'merge' | 'disable';
+  operatorId: string;
+  tagId: string;
+  before: AuditSnapshot;
+  after: AuditSnapshot;
+  at: string;
 }
 
 export interface ReferenceBucket {

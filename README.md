@@ -49,6 +49,15 @@
 
 把 `src/mock/client.ts` 的 `createMockTagCenterClient` 换成调用真实 HTTP 的客户端实现即可，组件与页面无需改动。
 
+## mock 与真实后端的边界（软删除与审计）
+
+`createMockTagCenterClient` 只是内存态：写入改内存数组并追加审计，刷新即回种子数据，不能当持久化实现用。换成真实客户端时，语义必须由后端保证：
+
+- `disableTag` / `mergeTags` 由后端在同一事务里写 `deleted_at` 完成软删除（不物理删行），并保留审计记录：`operatorId`、`before` / `after`（status、mergedIntoId、deletedAt）、发生时间。`Tag` 已含 `deletedAt`，审计结构见 `src/domain/types.ts` 的 `TagAuditEntry`。
+- 前端只发请求，不就地改本地状态：`TagCenterPage` 在 `onMerged` / `onDisabled` 里 `await client.listTags()` 重新拉取后再定位，标签树状态全部来自服务端。
+- `DisableInput` 已带 `operatorId`（`MergeInput` 同理），后端据此落审计，前端不自行拼操作人。
+- 原因长度：textarea 不设 `maxlength`，超过 200 字显示可见错误与 `n/200` 计数，不静默截断；后端仍需做同样校验，前端校验不是安全边界。
+
 ## 截图流程
 
 1. `npm run build` 生成 dist/。
@@ -61,5 +70,6 @@
 - AC1：候选集合与领域规则集合相等，跨字典数量为 0；含反向对照（朴素全站过滤会漏出 6 个跨字典候选，守卫必须抛错）。
 - AC2：首个渲染即禁用，挂起请求期间点击不产生写调用；含反向对照（把禁用条件改成只看已选目标时断言必须失败）。
 - AC2 失败分支：引用统计 8 秒未返回按失败处理，按钮保持禁用并给出重试；重试成功后恢复。
-- AC3：空/纯空白原因被拦截且零写调用；200 字通过、201 字被拒；含反向对照（校验改成恒真时空原因会提交成功，断言必须失败）。
+- AC3：空/纯空白原因被拦截且零写调用；200 字通过；201 字不经过输入层截断，DOM 保留 201 字、计数器 201/200、显示可见超长错误且零写调用，退到 200 字后提交成功；含反向对照（校验改成恒真时空原因会提交成功，断言必须失败）。
+- 软删除契约：`disableTag` / `mergeTags` 只写 status 与 deletedAt 并追加 operatorId + before/after 审计；页面写入成功后重新 listTags，不就地改本地状态。
 - 成功路径：关窗并在标签树定位目标标签；写失败时弹窗不关闭。

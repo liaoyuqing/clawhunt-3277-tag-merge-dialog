@@ -142,15 +142,24 @@ describe('AC3 停用未填原因时无法提交', () => {
     expect(ids).not.toContain('tag-k1');
   });
 
-  it('原因长度边界：200 字可提交，201 字被 maxlength 截断，DOM 中长度恰为 200', async () => {
+  it('原因 201 字不被截断：DOM 保留 201 字、计数 201/200、可见超长错误，退到 200 字才允许提交', async () => {
     const user = setupUser();
     const client = renderDisable('tag-m2');
     await settleReference(client);
     const area = reasonTextarea();
     await user.click(area);
-    await user.paste('标'.repeat(DISABLE_REASON_MAX_LENGTH + 25));
+    await user.paste('标'.repeat(DISABLE_REASON_MAX_LENGTH + 1));
+    expect(area.hasAttribute('maxlength')).toBe(false);
+    expect(area.value.length).toBe(DISABLE_REASON_MAX_LENGTH + 1);
+    const counter = screen.getByTestId('disable-reason-counter');
+    expect(counter.textContent?.trim()).toBe(`${DISABLE_REASON_MAX_LENGTH + 1}/${DISABLE_REASON_MAX_LENGTH}`);
+    expect(counter.getAttribute('data-over-limit')).toBe('true');
+    expect(screen.getByTestId('disable-reason-error').textContent).toContain('不能超过 200');
+    await user.click(buttonByTestId('disable-confirm-button'));
+    expect((client as ReturnType<typeof createMockTagCenterClient>).calls.disable.length).toBe(0);
+    await user.type(area, '{Backspace}');
     expect(area.value.length).toBe(DISABLE_REASON_MAX_LENGTH);
-    expect(screen.getByTestId('disable-reason-input').textContent).toContain(`${DISABLE_REASON_MAX_LENGTH}/${DISABLE_REASON_MAX_LENGTH}`);
+    expect(screen.queryByTestId('disable-reason-error')).toBeNull();
     await user.click(buttonByTestId('disable-confirm-button'));
     await waitFor(() => {
       expect((client as ReturnType<typeof createMockTagCenterClient>).calls.disable.length).toBe(1);
@@ -185,7 +194,7 @@ describe('AC3 停用未填原因时无法提交', () => {
     expect(bypass('')).not.toBe((client as ReturnType<typeof createMockTagCenterClient>).calls.disable.length > 0);
   });
 
-  it('反向对照：绕过 maxlength 直接 setValue 传 200+1 字，validateDisableDraft 必须返回 reason 错误', async () => {
+  it('反向对照：不经过输入层直接传 201 字，validateDisableDraft 必须返回 reason 错误且文案含 200', async () => {
     const { validateDisableDraft } = await import('../domain/tagRules');
     const errors = validateDisableDraft(TAGS, {
       tagId: 'tag-m2',
@@ -195,6 +204,7 @@ describe('AC3 停用未填原因时无法提交', () => {
     });
     expect(errors.length).toBe(1);
     expect(errors[0].field).toBe('reason');
+    expect(errors[0].message).toContain('停用原因不能超过 200 个字符');
   });
 
   it('引用未加载完时即便填了原因，确认按钮仍禁用（AC2 与 AC3 的交集）', async () => {

@@ -6,6 +6,7 @@ import type {
   MergeResult,
   ReferenceSummary,
   Tag,
+  TagAuditEntry,
   TagCenterClient,
   TagDictionary,
 } from '../domain/types';
@@ -32,8 +33,20 @@ export interface MockClient extends TagCenterClient {
     reference: string[];
   };
   readonly state: { tags: Tag[] };
+  /** 与真实后端一致的审计留痕：operatorId + before/after。 */
+  readonly audit: TagAuditEntry[];
 }
 
+function snapshot(tag: Tag): TagAuditEntry['before'] {
+  return { status: tag.status, mergedIntoId: tag.mergedIntoId, deletedAt: tag.deletedAt };
+}
+
+/**
+ * 内存版客户端，仅用于 demo 与单测。它模拟真实后端的约束：
+ * 停用/合并只写 status + deleted_at 软删除并追加审计，不物理删除行；
+ * 页面每次写入成功后重新 listTags() 拉取，不在前端就地改本地状态。
+ * 换成真实 HTTP 实现时，软删除与审计必须由后端在同一事务里完成。
+ */
 export function createMockTagCenterClient(options: MockClientOptions = {}): MockClient {
   const referenceLatencyMs = options.referenceLatencyMs ?? 600;
   const writeLatencyMs = options.writeLatencyMs ?? 400;
@@ -41,10 +54,12 @@ export function createMockTagCenterClient(options: MockClientOptions = {}): Mock
   const operatorId = options.operatorId ?? 'op-3277';
   const tags: Tag[] = TAGS.map((tag) => ({ ...tag }));
   const calls: MockClient['calls'] = { merge: [], disable: [], reference: [] };
+  const audit: TagAuditEntry[] = [];
 
   return {
     calls,
     state: { tags },
+    audit,
     async listDictionaries(): Promise<TagDictionary[]> {
       await wait(Math.min(referenceLatencyMs, 50));
       return DICTIONARIES.map((dict) => ({ ...dict }));
@@ -74,8 +89,11 @@ export function createMockTagCenterClient(options: MockClientOptions = {}): Mock
       const source = tags.find((tag) => tag.id === input.sourceTagId);
       const target = tags.find((tag) => tag.id === input.targetTagId);
       if (!source || !target) throw new Error('标签不存在');
+      const before = snapshot(source);
       source.status = 'merged';
       source.mergedIntoId = target.id;
+      source.deletedAt = new Date().toISOString();
+      audit.push({ action: 'merge', operatorId: input.operatorId, tagId: source.id, before, after: snapshot(source), at: new Date().toISOString() });
       const migratedReferences = referenceTotal(source.id);
       return {
         sourceTagId: source.id,
@@ -90,7 +108,10 @@ export function createMockTagCenterClient(options: MockClientOptions = {}): Mock
       if (options.failWrite) throw new Error('停用失败：引用迁移目标不可用');
       const source = tags.find((tag) => tag.id === input.tagId);
       if (!source) throw new Error('标签不存在');
+      const before = snapshot(source);
       source.status = 'disabled';
+      source.deletedAt = new Date().toISOString();
+      audit.push({ action: 'disable', operatorId: input.operatorId, tagId: source.id, before, after: snapshot(source), at: new Date().toISOString() });
       return {
         tagId: source.id,
         status: 'disabled',

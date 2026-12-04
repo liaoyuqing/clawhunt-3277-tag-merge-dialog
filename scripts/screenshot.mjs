@@ -144,7 +144,7 @@ async function main() {
     await page.waitForTimeout(400);
     const locatedId = await page.locator('[data-located="true"]').getAttribute('data-tag-id');
     const locatedName = (await page.locator('[data-testid="located-anchor-name"]').innerText()).trim();
-    const sourceStatus = await page.locator('[data-tag-id="tag-m1"]').getAttribute('data-tag-status');
+    const sourceStatus = await page.locator('li[data-tag-id="tag-m1"]').getAttribute('data-tag-status');
     await shot(page, '07-merge-tree-located', '合并完成：弹窗关闭，标签树定位到目标标签 企业会员');
     await writeFile(join(OUT, '07.assert.json'), JSON.stringify({ locatedId, locatedName, sourceStatus }, null, 2));
     await page.close();
@@ -165,9 +165,28 @@ async function main() {
     await page.waitForSelector('[data-located="true"]');
     await page.waitForTimeout(400);
     const locatedId = await page.locator('[data-located="true"]').getAttribute('data-tag-id');
-    const sourceStatus = await page.locator('[data-tag-id="tag-m2"]').getAttribute('data-tag-status');
+    const sourceStatus = await page.locator('li[data-tag-id="tag-m2"]').getAttribute('data-tag-status');
     await shot(page, '08-disable-tree-located', '停用完成：弹窗关闭，标签树定位到替代标签 企业会员');
     await writeFile(join(OUT, '08.assert.json'), JSON.stringify({ locatedId, sourceStatus }, null, 2));
+    await page.close();
+  }
+
+  // 9. 停用弹窗：原因 201 字不被输入层截断，显示可见超长错误
+  {
+    const page = await context.newPage();
+    await page.goto(`${BASE}/?scenario=disable&tag=tag-m2&refDelay=0`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-testid="reference-panel"][data-state="loaded"]');
+    await page.locator('textarea#disable-reason').fill('标'.repeat(201));
+    await page.waitForSelector('[data-testid="disable-reason-error"]');
+    const valueLength = (await page.locator('textarea#disable-reason').inputValue()).length;
+    const counter = (await page.locator('[data-testid="disable-reason-counter"]').innerText()).trim();
+    const errorText = (await page.locator('[data-testid="disable-reason-error"]').innerText()).trim();
+    const ariaInvalid = await page.locator('textarea#disable-reason').getAttribute('aria-invalid');
+    await page.locator('[data-testid="disable-confirm-button"]').click();
+    await page.waitForTimeout(300);
+    const sourceStatus = await page.locator('li[data-tag-id="tag-m2"]').getAttribute('data-tag-status');
+    await shot(page, '09-disable-reason-too-long', '停用弹窗：201 字不截断，计数 201/200 并显示可见超长错误');
+    await writeFile(join(OUT, '09.assert.json'), JSON.stringify({ valueLength, counter, errorText, ariaInvalid, sourceStatus }, null, 2));
     await page.close();
   }
 

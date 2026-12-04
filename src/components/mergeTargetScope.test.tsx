@@ -130,8 +130,8 @@ describe('AC1 合并目标选择器只出现同一字典的标签', () => {
 describe('AC1 边界：字典内没有其他可用标签', () => {
   it('只保留一个标签的字典里候选数为 0，并显示空候选提示', async () => {
     const lonely: Tag[] = [
-      { id: 'tag-x1', dictId: 'dict-x', name: '唯一标签', parentId: null, status: 'active', mergedIntoId: null, orgId: 'o', siteId: 's', createdAt: '2026-01-01T00:00:00Z' },
-      { id: 'tag-y1', dictId: 'dict-y', name: '别的字典标签', parentId: null, status: 'active', mergedIntoId: null, orgId: 'o', siteId: 's', createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'tag-x1', dictId: 'dict-x', name: '唯一标签', parentId: null, status: 'active', mergedIntoId: null, deletedAt: null, orgId: 'o', siteId: 's', createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'tag-y1', dictId: 'dict-y', name: '别的字典标签', parentId: null, status: 'active', mergedIntoId: null, deletedAt: null, orgId: 'o', siteId: 's', createdAt: '2026-01-01T00:00:00Z' },
     ];
     setupUser();
     renderMerge(lonely, 'tag-x1');

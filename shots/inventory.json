@@ -3,7 +3,7 @@
   "files": [
     {
       "file": "01-merge-loading-confirm-disabled.png",
-      "bytes": 44002
+      "bytes": 44018
     },
     {
       "file": "01.assert.json",
@@ -19,7 +19,7 @@
     },
     {
       "file": "03-merge-loaded-counts.png",
-      "bytes": 49921
+      "bytes": 51126
     },
     {
       "file": "03.assert.json",
@@ -27,7 +27,7 @@
     },
     {
       "file": "04-disable-reason-required.png",
-      "bytes": 47565
+      "bytes": 47524
     },
     {
       "file": "04.assert.json",
@@ -35,7 +35,7 @@
     },
     {
       "file": "05-disable-migrate-replacement.png",
-      "bytes": 53880
+      "bytes": 54093
     },
     {
       "file": "05.assert.json",
@@ -43,7 +43,7 @@
     },
     {
       "file": "06-disable-loading-confirm-disabled.png",
-      "bytes": 44211
+      "bytes": 44169
     },
     {
       "file": "06.assert.json",
@@ -64,6 +64,14 @@
     {
       "file": "08.assert.json",
       "bytes": 57
+    },
+    {
+      "file": "09-disable-reason-too-long.png",
+      "bytes": 47596
+    },
+    {
+      "file": "09.assert.json",
+      "bytes": 158
     },
     {
       "file": "inventory.json",

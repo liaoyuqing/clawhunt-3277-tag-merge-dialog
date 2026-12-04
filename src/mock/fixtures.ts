@@ -17,6 +17,7 @@ function tag(
   parentId: string | null,
   status: Tag['status'] = 'active',
   mergedIntoId: string | null = null,
+  deletedAt: string | null = null,
 ): Tag {
   return {
     id,
@@ -25,6 +26,7 @@ function tag(
     parentId,
     status,
     mergedIntoId,
+    deletedAt,
     orgId: ORG_ID,
     siteId: SITE_ID,
     createdAt: '2026-09-01T08:00:00Z',
@@ -37,8 +39,8 @@ export const TAGS: Tag[] = [
   tag('tag-m1-2', 'dict-member', '到访未成交', 'tag-m1'),
   tag('tag-m2', 'dict-member', '沉睡会员', null),
   tag('tag-m3', 'dict-member', '企业会员', null),
-  tag('tag-m4', 'dict-member', '旧版渠道标签', null, 'disabled'),
-  tag('tag-m5', 'dict-member', '已并入企业会员', null, 'merged', 'tag-m3'),
+  tag('tag-m4', 'dict-member', '旧版渠道标签', null, 'disabled', null, '2026-10-01T10:00:00Z'),
+  tag('tag-m5', 'dict-member', '已并入企业会员', null, 'merged', 'tag-m3', '2026-09-20T10:00:00Z'),
   tag('tag-d1', 'dict-deal', '商机阶段', null),
   tag('tag-d1-1', 'dict-deal', '初次接洽', 'tag-d1'),
   tag('tag-d1-2', 'dict-deal', '方案报价', 'tag-d1'),

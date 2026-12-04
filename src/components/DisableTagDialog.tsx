@@ -73,7 +73,13 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
 
   const reasonTrimmed = normalizeReason(reason);
   const referenceReady = reference.status === 'loaded';
-  const reasonError = touched && reasonTrimmed.length === 0 ? errorsByField.reason ?? '请填写停用原因' : errorsByField.reason;
+  const reasonLength = reasonTrimmed.length;
+  const reasonOverLimit = reasonLength > DISABLE_REASON_MAX_LENGTH;
+  const reasonError = reasonOverLimit
+    ? errorsByField.reason ?? `停用原因不能超过 ${DISABLE_REASON_MAX_LENGTH} 个字符`
+    : touched && reasonTrimmed.length === 0
+      ? errorsByField.reason ?? '请填写停用原因'
+      : errorsByField.reason;
 
   const confirmDisabled = !referenceReady || submitting;
 
@@ -238,7 +244,6 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
               <Textarea
                 id="disable-reason"
                 value={reason}
-                maxlength={DISABLE_REASON_MAX_LENGTH}
                 autosize={{ minRows: 3, maxRows: 5 }}
                 placeholder="请填写停用原因，例如：该标签已并入新分类体系"
                 aria-invalid={reasonError ? 'true' : 'false'}
@@ -250,6 +255,13 @@ export function DisableTagDialog(props: DisableTagDialogProps): JSX.Element {
                   setTouched(true);
                 }}
               />
+              <p
+                className={reasonOverLimit ? 'dialog-error' : 'dialog-hint'}
+                data-testid="disable-reason-counter"
+                data-over-limit={reasonOverLimit ? 'true' : 'false'}
+              >
+                {reasonLength}/{DISABLE_REASON_MAX_LENGTH}
+              </p>
             </div>
             {reasonError ? (
               <p className="dialog-error" data-testid="disable-reason-error" role="alert">

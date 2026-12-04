@@ -181,6 +181,35 @@ describe('弹窗提交后关闭并在标签树定位目标标签', () => {
 });
 
 describe('写入失败时不得关闭弹窗', () => {
+  it('停用成功后页面重新拉取列表（不就地改本地状态），后端状态为 deletedAt 软删除', async () => {
+    const user = setupUser();
+    const base = createMockTagCenterClient({ referenceLatencyMs: 0, writeLatencyMs: 0 });
+    let listCalls = 0;
+    const client = {
+      ...base,
+      listTags: () => {
+        listCalls += 1;
+        return base.listTags();
+      },
+    } as typeof base;
+    render(<TagCenterPage client={client} operatorId="op-3277" />);
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-tag-id]').length).toBeGreaterThan(10);
+    });
+    expect(listCalls).toBe(1);
+    await openDisable(user, 'tag-m2');
+    await waitReferenceLoaded();
+    const area = screen.getByTestId('disable-reason-input').querySelector('textarea') as HTMLTextAreaElement;
+    await user.type(area, '重复标签');
+    await user.click(buttonByTestId('disable-confirm-button'));
+    await waitFor(() => {
+      expect(listCalls).toBe(2);
+    });
+    expect(base.state.tags.find((tag) => tag.id === 'tag-m2')?.deletedAt).not.toBeNull();
+    expect(base.audit.length).toBe(1);
+    expect(base.audit[0].operatorId).toBe('op-3277');
+  });
+
   it('merge 接口报错时弹窗保持打开并显示错误，不定位、不改标签状态', async () => {
     const user = setupUser();
     const client = createMockTagCenterClient({ referenceLatencyMs: 0, writeLatencyMs: 0, failWrite: true });
