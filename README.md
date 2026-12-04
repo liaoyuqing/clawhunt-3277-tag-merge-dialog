@@ -78,7 +78,7 @@
 - 前端只发请求，不就地改本地状态：`TagCenterPage` 在 `onMerged` / `onDisabled` 里 `await client.listTags()` 重新拉取后再定位，标签树状态全部来自服务端。
 - `DisableInput` 已带 `operatorId`（`MergeInput` 同理），后端据此落审计，前端不自行拼操作人。
 - 原因长度：textarea 不设 `maxlength`，超过 200 字显示可见错误与 `n/200` 计数，不静默截断。后端对归一化后长度 > 200 必须返回 HTTP 400 + `code=reason_too_long`（与前端错误条同一文案「停用原因不能超过 200 个字符」）；mock 用 `MockApiError(400, 'reason_too_long', ...)` 复现同一错误形状，`src/mock/reasonContract.test.ts` 断言 201 字触发、200 字通过。前端 `maxlength`/禁用只是第一道，错误码判据不丢。
-- 引用超时：8 秒未返回进入 `error` 态，确认按钮仍 `disabled`；用户点「重新加载引用数量」重试，或点「仍要停用（不迁移引用）」后再点确认停用，提交体固定 `migrateReferences=false`、`replacementTagId=null`。该分支不允许迁移引用，避免引用未统计完就迁移。
+- 引用超时/失败：8 秒未返回进入 `error` 态，确认按钮保持 `disabled`，只显示「引用检查失败，请重试」与「重新加载引用数量」；不发送任何 disable 请求，也不存在跳过迁移的强制停用。重试成功（loaded）后按钮才可用。AC2 要求被引用标签先迁移引用，失败时只能重试。
 - mock 里的本地 status/deletedAt 改动只用于演示；`src/mock/softDelete.test.ts` 断言的是 `client.calls.disable` / `client.calls.merge` 实际收到的指令字段（tagId、reason、replacementTagId、migrateReferences、operatorId 等），不是本地状态。
 
 ## 截图流程
@@ -94,7 +94,7 @@
 
 - AC1：候选集合与领域规则集合相等，跨字典数量为 0；含反向对照（朴素全站过滤会漏出 6 个跨字典候选，守卫必须抛错）。
 - AC2：首个渲染即禁用，挂起请求期间点击不产生写调用；含反向对照（把禁用条件改成只看已选目标时断言必须失败）。
-- AC2 失败分支：引用统计 8 秒未返回按失败处理，按钮保持禁用并给出重试；重试成功后恢复。超时态下点「仍要停用（不迁移引用）」二次确认后才发请求，且 `migrateReferences=false`（`src/components/referenceTimeout.test.tsx`）。
+- AC2 失败分支：引用统计 8 秒未返回按失败处理，按钮保持禁用，只给重试；重试后重新查询，成功前不发送 disable（`src/components/referenceTimeout.test.tsx` 断言零写调用）。
 - AC3：空/纯空白原因被拦截且零写调用；200 字通过；201 字不经过输入层截断，DOM 保留 201 字、计数器 201/200、显示可见超长错误且零写调用，退到 200 字后提交成功；含反向对照（校验改成恒真时空原因会提交成功，断言必须失败）。后端契约与 mock 的 `reason_too_long` 见 `src/mock/reasonContract.test.ts`。
 - 指令契约：`disableTag` / `mergeTags` 收到的请求字段与弹窗输入一致（含 operatorId）；页面写入成功后重新 listTags，不就地改本地状态。
 - 成功路径：关窗并在标签树定位目标标签；disable/merge 失败时弹窗保持打开、显示错误、保留已填内容，提交中连点只发一次请求。

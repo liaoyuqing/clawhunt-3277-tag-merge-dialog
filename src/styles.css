@@ -234,9 +234,6 @@ body {
   gap: 12px;
 }
 
-.dialog-link--danger {
-  color: var(--danger);
-}
 
 .dialog-footer {
   display: flex;

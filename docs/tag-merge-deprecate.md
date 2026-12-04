@@ -39,7 +39,7 @@ node scripts/serve.mjs dist 4177
 1. 打开 `?scenario=merge&tag=tag-m1&refDelay=6000`，面板 `data-state=loading`。
 2. 期望：确认按钮 `disabled=true`（渲染为真实 button），提示文案「引用数量加载中，暂不可确认」；此时点击按钮不产生任何合并调用。
 3. 停用弹窗同一规则：`?scenario=disable&tag=tag-m2&refDelay=6000`，`data-testid="disable-confirm-button"` 的 `disabled=true`。
-4. 引用统计超过 8 秒未返回时按失败处理：面板 `data-state=error`，确认按钮仍禁用，并出现「重新加载引用数量」与「仍要停用（不迁移引用）」两个链接。点前者重试，成功后按钮才可用；点后者后确认按钮才可用，再点「确认停用」发出的请求体固定 `migrateReferences=false`、`replacementTagId=null`（引用未统计完，不允许迁移）。
+4. 引用统计超过 8 秒未返回时按失败处理：面板 `data-state=error`，确认按钮保持禁用，只出现「重新加载引用数量」；点击后重新查询，成功（loaded）前按钮不可用，期间不发送 disable。AC2 要求先迁移引用，失败时只能重试，不提供跳过迁移的强制停用。
 
 截图证据：`shots/01-merge-loading-confirm-disabled.png` + `shots/01.assert.json`（confirmDisabled=true、panelState=loading），`shots/06-disable-loading-confirm-disabled.png` + `shots/06.assert.json`。
 

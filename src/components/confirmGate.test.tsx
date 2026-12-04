@@ -121,7 +121,7 @@ describe('AC2 引用数量加载完成前确认按钮禁用', () => {
       expect(screen.getByTestId('reference-panel').getAttribute('data-state')).toBe('error');
     });
     expect(buttonByTestId('disable-confirm-button').disabled).toBe(true);
-    expect(screen.getByTestId('disable-confirm-hint').textContent).toContain('加载失败');
+    expect(screen.getByTestId('disable-confirm-hint').textContent).toContain('引用检查失败');
 
     const retry = screen.getByTestId('disable-reference-retry');
     retry.click();

@@ -68,18 +68,22 @@ describe('引用统计超时保护（AC2 的失败分支）', () => {
     expect(result.current.errorMessage).toBeNull();
   });
 
-  it('弹窗超时后确认仍禁用；点「仍要停用（不迁移引用）」二次确认后只发 1 次请求且 migrateReferences=false', async () => {
+  it('弹窗超时后确认禁用、零写调用；只能重试重新查询，绝不降级为强制停用', async () => {
     const user = setupUser();
-    const calls: DisableInput[] = [];
+    const writes: DisableInput[] = [];
+    let referenceCalls = 0;
     const client: TagCenterClient = {
       listDictionaries: () => Promise.resolve([]),
       listTags: () => Promise.resolve([]),
-      getReferenceSummary: () => new Promise<ReferenceSummary>(() => {}),
+      getReferenceSummary: () => {
+        referenceCalls += 1;
+        return new Promise<ReferenceSummary>(() => {});
+      },
       mergeTags: async () => {
         throw new Error('测试内不应调用 mergeTags');
       },
       disableTag: async (input) => {
-        calls.push(input);
+        writes.push(input);
         return { tagId: input.tagId, status: 'disabled', migratedReferences: 0, replacementTagId: null };
       },
     };
@@ -102,17 +106,14 @@ describe('引用统计超时保护（AC2 的失败分支）', () => {
     );
     const confirm = buttonByTestId('disable-confirm-button');
     expect(confirm.disabled).toBe(true);
-    expect(calls.length).toBe(0);
-    expect(screen.getByTestId('disable-confirm-hint').textContent).toContain('或选择不迁移引用');
+    expect(writes.length).toBe(0);
+    expect(referenceCalls).toBe(1);
+    expect(screen.getByTestId('disable-confirm-hint').textContent).toContain('引用检查失败，请重试');
+    expect(screen.queryByTestId('disable-force-confirm')).toBeNull();
 
-    await user.click(buttonByTestId('disable-force-confirm'));
-    await waitFor(() => expect(confirm.disabled).toBe(false));
-    expect(calls.length).toBe(0);
-    expect(screen.getByTestId('disable-confirm-hint').textContent).toContain('再次点击确认停用');
-
-    await user.click(confirm);
-    await waitFor(() => expect(calls.length).toBe(1));
-    expect(calls[0].migrateReferences).toBe(false);
-    expect(calls[0].replacementTagId).toBeNull();
+    await user.click(buttonByTestId('disable-reference-retry'));
+    await waitFor(() => expect(referenceCalls).toBe(2));
+    expect(confirm.disabled).toBe(true);
+    expect(writes.length).toBe(0);
   });
 });
