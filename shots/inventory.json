@@ -1,0 +1,73 @@
+{
+  "capturedAt": "fixed",
+  "files": [
+    {
+      "file": "01-merge-loading-confirm-disabled.png",
+      "bytes": 44950
+    },
+    {
+      "file": "01.assert.json",
+      "bytes": 109
+    },
+    {
+      "file": "02-merge-target-scope.png",
+      "bytes": 49451
+    },
+    {
+      "file": "02.assert.json",
+      "bytes": 115
+    },
+    {
+      "file": "03-merge-loaded-counts.png",
+      "bytes": 50551
+    },
+    {
+      "file": "03.assert.json",
+      "bytes": 222
+    },
+    {
+      "file": "04-disable-reason-required.png",
+      "bytes": 48861
+    },
+    {
+      "file": "04.assert.json",
+      "bytes": 93
+    },
+    {
+      "file": "05-disable-migrate-replacement.png",
+      "bytes": 55392
+    },
+    {
+      "file": "05.assert.json",
+      "bytes": 182
+    },
+    {
+      "file": "06-disable-loading-confirm-disabled.png",
+      "bytes": 44762
+    },
+    {
+      "file": "06.assert.json",
+      "bytes": 29
+    },
+    {
+      "file": "07-merge-tree-located.png",
+      "bytes": 40060
+    },
+    {
+      "file": "07.assert.json",
+      "bytes": 88
+    },
+    {
+      "file": "08-disable-tree-located.png",
+      "bytes": 37873
+    },
+    {
+      "file": "08.assert.json",
+      "bytes": 57
+    },
+    {
+      "file": "inventory.json",
+      "bytes": 1276
+    }
+  ]
+}

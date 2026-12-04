@@ -1,0 +1,63 @@
+# 标签合并与停用确认弹窗（会员空间平台 · 管理后台）
+
+字典与标签中心的两个确认弹窗：合并标签、停用标签。React 18 + TypeScript + TDesign React，Vite 构建，Vitest + Testing Library 单测，Playwright 出截图。
+
+## 需求对照
+
+- AC1 合并目标选择器只出现同一字典的标签。
+- AC2 引用数量加载完成前确认按钮为禁用状态。
+- AC3 停用未填原因时无法提交。
+- 合并弹窗显示将迁移的引用数量与受影响对象类型；停用弹窗显示引用数量、可选替代标签并勾选「同时迁移引用」、必须填写原因；成功后关闭弹窗并在标签树定位目标标签。
+
+## 环境与依赖
+
+- Node 18+（实测 Node 26.13.1）。
+- 安装：`npm install`（镜像可用 https://registry.npmmirror.com/）。
+- 主要依赖：react 18.3.1、react-dom 18.3.1、tdesign-react 1.19.0。
+- 开发依赖：typescript 5.9.3、vite 7.3.8、vitest 5.1.2、@testing-library/react 16.3.3、jsdom 31.0.1、@playwright/test 1.65.2。
+
+## 常用命令
+
+- 类型检查：`npm run typecheck`（tsc --noEmit，退出码 0 为通过）。
+- 单元测试：`npm test`（vitest run，退出码 0 为通过）。
+- 构建：`npm run build`（先 tsc 再 vite build，产物在 dist/）。
+- 本地预览：`npm run preview`，默认端口 4177。
+- 截图：先 `npm run build` 并起静态服务器，再 `npm run shots`（详见下文）。
+
+## 目录结构
+
+- `src/domain/types.ts`：领域类型与 TagCenterClient 接口。
+- `src/domain/tagRules.ts`：目标候选过滤、子树收集、合并/停用校验规则。
+- `src/mock/`：测试数据与内存版 TagCenterClient（默认引用加载延迟 600ms）。
+- `src/components/MergeTagDialog.tsx`、`DisableTagDialog.tsx`：两个确认弹窗。
+- `src/components/ReferenceCountPanel.tsx`、`useTagReference.ts`：引用数量面板与加载状态。
+- `src/components/TagTreePanel.tsx`：标签树与定位。
+- `src/pages/TagCenterPage.tsx`：页面装配，负责关窗与定位。
+- `src/test/`：测试工具、挂起式引用客户端、反向对照守卫。
+- `scripts/serve.mjs`、`scripts/screenshot.mjs`：静态服务与截图脚本。
+- `shots/`：截图与每张对应的断言 JSON。
+
+## 对接点（依赖 S2-WB 工作台前端框架）
+
+真实后端未接入，本单用接口桩先行。对接点在 `src/domain/types.ts` 的 `TagCenterClient` 接口：
+
+- `listDictionaries()` / `listTags()`：字典与标签列表。
+- `getReferenceSummary(tagId)`：某标签的引用统计，返回 `total` 与按对象类型分桶的 `buckets`。
+- `mergeTags(input)`：合并，返回迁移引用数与受影响类型数。
+- `disableTag(input)`：停用，返回迁移引用数与替代标签。
+
+把 `src/mock/client.ts` 的 `createMockTagCenterClient` 换成调用真实 HTTP 的客户端实现即可，组件与页面无需改动。
+
+## 截图流程
+
+1. `npm run build` 生成 dist/。
+2. 起静态服务：`node scripts/serve.mjs dist 4177`。
+3. 另开终端：`npm run shots`（可用 `SHOT_HOST` / `SHOT_PORT` 环境变量指向服务地址，用 `CHROME_PATH` 指定浏览器可执行文件）。
+4. 产物在 `shots/`，每张 png 旁有同名 `*.assert.json` 记录关键断言值。
+
+## 单测覆盖
+
+- AC1：候选集合与领域规则集合相等，跨字典数量为 0；含反向对照（朴素全站过滤会漏出 6 个跨字典候选，守卫必须抛错）。
+- AC2：首个渲染即禁用，挂起请求期间点击不产生写调用；含反向对照（把禁用条件改成只看已选目标时断言必须失败）。
+- AC3：空/纯空白原因被拦截且零写调用；200 字通过、201 字被拒；含反向对照（校验改成恒真时空原因会提交成功，断言必须失败）。
+- 成功路径：关窗并在标签树定位目标标签；写失败时弹窗不关闭。

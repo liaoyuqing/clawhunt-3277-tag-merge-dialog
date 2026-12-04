@@ -1,0 +1,10 @@
+export const MERGE_DIALOG_TESTID = 'merge-tag-dialog';
+export const DISABLE_DIALOG_TESTID = 'disable-tag-dialog';
+export const CONFIRM_MERGE_TESTID = 'merge-confirm-button';
+export const CONFIRM_DISABLE_TESTID = 'disable-confirm-button';
+export const MERGE_TARGET_SELECT_TESTID = 'merge-target-select';
+export const DISABLE_REASON_TESTID = 'disable-reason-input';
+export const DISABLE_MIGRATE_TESTID = 'disable-migrate-checkbox';
+export const DISABLE_REPLACEMENT_TESTID = 'disable-replacement-select';
+export const MERGE_CANCEL_TESTID = 'merge-cancel-button';
+export const DISABLE_CANCEL_TESTID = 'disable-cancel-button';
